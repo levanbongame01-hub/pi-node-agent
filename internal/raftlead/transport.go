@@ -2,7 +2,6 @@ package raftlead
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -81,4 +80,3 @@ func (a peerAddr) String() string { return string(a) }
 
 var _ raft.StreamLayer = (*streamLayer)(nil)
 var _ net.Conn = (*streamConn)(nil)
-var _ = errors.Is
