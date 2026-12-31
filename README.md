@@ -1,40 +1,31 @@
-# Pi Node Agent — SoloHost hardware identity prototype
+# Pi Node Agent — hardware identity and live P2P status
 
-This repository currently contains the first identity-service implementation.
-
-## Endpoints
-
+## Current endpoints
 - `GET /healthz` — process health.
-- `GET /identity` — hardware fingerprint, derived Agent ID and Ed25519 public key.
+- `GET /identity` — hardware fingerprint, deterministic Agent ID and Ed25519 public key.
+- `GET /p2p/status` — current in-memory network view and locally selected representative.
 
-## Key behavior
+## P2P implementation
+- Go libp2p host uses the deterministic Ed25519 identity derived from the hardware identity.
+- GossipSub distributes each Agent's latest status; messages are authenticated against the sending libp2p PeerID.
+- mDNS discovers peers on the same LAN. `P2P_BOOTSTRAP` accepts comma-separated libp2p multiaddresses for initial connections across networks; DHT discovery is enabled.
+- Connection maintenance caps observed inbound and outbound connections at 8 each.
+- Status is kept only in RAM. There is no status history, replay store, or disk persistence.
+- A newly connected peer learns live status through GossipSub; it is not sent a historical backlog.
 
-At each process start, the agent reads available Linux DMI identifiers from
-`/sys/class/dmi/id`, derives a deterministic Ed25519 seed in memory, and
-exposes only the public key. The private key is not written to disk.
+## Representative limitation
+The representative is currently selected deterministically as the lexicographically smallest AgentID in each Agent's locally observed live view. This is a first implementation, **not a partition-safe consensus election**: during a network partition, two partitions may temporarily select different representatives. A membership/quorum protocol is required before using this role for security-critical or exclusive actions.
 
-The process intentionally refuses to fall back to CPU model or MAC address
-alone because those values are not unique or stable enough.
-
-## Important security limitation
-
-DMI UUIDs and serial numbers are identifiers, not secrets. Anyone who can read
-or copy them can reproduce the same key. This prototype therefore provides
-repeatable hardware-based identification, **not anti-cloning proof**. Strong
-anti-cloning identity requires a hardware-protected non-exportable key (for
-example TPM-backed attestation), which is not guaranteed to be accessible
-inside a SoloHost container.
-
-SoloHost runs the app in a Docker container. The container may see virtual
-machine or container-level DMI values instead of the physical OEM machine.
-If stable host DMI values are not exposed, startup fails closed rather than
-silently assigning a weak identity.
+## WebApp
+The WebApp API is intentionally not implemented yet. `/p2p/status` is a local diagnostic endpoint only; the later WebApp integration should stream only the current snapshot and subsequent changes while the WebApp is connected.
 
 ## Build
-
 ```sh
 docker build -t pi-node-agent:dev .
-docker run --rm -p 8080:8080 pi-node-agent:dev
+docker run --rm -p 8080:8080 -p 4001:4001 pi-node-agent:dev
 ```
 
-Open `http://localhost:8080/identity`.
+Set `P2P_BOOTSTRAP` to comma-separated reachable libp2p multiaddresses to connect nodes across separate LANs. Without bootstrap addresses, mDNS only discovers peers on the local network.
+
+## Hardware identity limitation
+DMI UUIDs and serials are identifiers, not secrets. This provides repeatable hardware-based identification, not anti-cloning proof. The container must be given access to stable host DMI values; otherwise startup fails closed.
