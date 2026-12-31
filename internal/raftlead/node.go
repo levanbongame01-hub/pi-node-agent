@@ -156,8 +156,9 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 		for _,v:=range voters {
 			servers=append(servers,raft.Server{ID:raft.ServerID(v.AgentID),Address:raft.ServerAddress(v.PeerID),Suffrage:raft.Voter})
 		}
-		future:=raft.BootstrapCluster(cfg,store,store,snapshots,transport,raft.Configuration{Servers:servers})
-		if err:=future.Error();err!=nil {_=transport.Close();cleanup();return nil,fmt.Errorf("bootstrap Raft cluster: %w",err)}
+		if err:=raft.BootstrapCluster(cfg,store,store,snapshots,transport,raft.Configuration{Servers:servers});err!=nil {
+			_=transport.Close();cleanup();return nil,fmt.Errorf("bootstrap Raft cluster: %w",err)
+		}
 	}
 	r,err:=raft.NewRaft(cfg,fsm,store,store,snapshots,transport)
 	if err!=nil {_=transport.Close();cleanup();return nil,fmt.Errorf("start Raft node: %w",err)}
