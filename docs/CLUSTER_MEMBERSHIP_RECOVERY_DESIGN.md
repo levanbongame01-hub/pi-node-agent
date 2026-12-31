@@ -15,9 +15,9 @@ Status: design record for the next implementation stages. The three-Agent Raft e
 ## Member activity and nominal quorum
 
 - An Agent is considered active for the activity roster when it has produced an authenticated, valid heartbeat within the preceding 48 hours.
-- An Agent with no valid heartbeat for more than 48 continuous hours is inactive for the activity roster.
+- An Agent with no valid heartbeat for 48 continuous hours or longer is inactive for the activity roster.
 - The nominal active-member quorum is floor(active_member_count / 2) + 1.
-- If strictly more than 50% of the committed cluster membership has no valid heartbeat in the preceding 48 hours, the cluster automatically enters the membership-restructure workflow.
+- If strictly more than 50% of the committed cluster membership has no valid heartbeat for a full 48-hour window, the cluster automatically enters the membership-restructure workflow.
 - Exactly 50% inactive does not meet the trigger; the trigger is strictly greater than 50%.
 - The 48-hour rule classifies activity. It does not prove that an Agent was permanently deleted, and it does not erase its cryptographic identity or durable data.
 
@@ -89,7 +89,7 @@ The WebApp lease is only a notification-publishing fence. It does not replace Ra
 
 1. Three-Agent 2/1 partition: majority elects/commits; minority cannot verify leadership or commit; healing converges to one leader and identical committed state.
 2. Simultaneous startup and bootstrap attempts do not create competing cluster identities.
-3. Heartbeat-window tests at 48 hours minus one unit, exactly 48 hours, and more than 48 hours.
+3. Heartbeat-window tests at just under 48 hours, exactly 48 hours, and more than 48 hours.
 4. Strict threshold tests: exactly 50% inactive does not trigger; more than 50% does.
 5. Activity-view disagreement during partition cannot cause independent membership changes.
 6. Automatic reconfiguration succeeds only with the required committed Raft quorum.
