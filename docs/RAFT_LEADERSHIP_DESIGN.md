@@ -1,6 +1,6 @@
 # Raft leadership and representative design
 
-Status: implementation contract; this document is not evidence that Raft is already integrated.
+Status: first implementation slice is present on main. The Raft node, durable storage, and libp2p RPC stream are implemented; dynamic membership, backup selection, WebApp fencing, and full multi-node CI validation remain incomplete.
 
 ## Decision
 
@@ -48,6 +48,37 @@ Persist Raft term, vote, log, committed membership configuration, and snapshots 
 4. Add primary/backup selection using committed WebApp priority order.
 5. Connect SWIM failure suspicion, signaling readiness, and WebApp notification fencing.
 6. Add cross-platform CI and Docker integration tests before any live-network trial.
+
+## Implemented first slice on main
+
+The following code is now present:
+
+- HashiCorp Raft v1.7.3 is pinned, with raft-boltdb/v2 v2.3.0 for durable log/stable storage and Raft file snapshots.
+- Raft RPCs use a dedicated libp2p stream protocol scoped to the Watch-ID-derived group namespace. They do not open a separate TCP listener.
+- The stream handler accepts only PeerIDs in the configured voter allowlist. libp2p authenticates the remote peer identity.
+- The local FSM stores the replicated priority order. Changes can only be applied through a Raft log entry.
+- The API's representative result now comes from the Raft leader. The local Agent reports itself as authorized only after Raft's VerifyLeader quorum check. If Raft is not configured, there is deliberately no representative; the former lexicographic local choice has been removed.
+- The status API exposes the leader AgentID, Raft term, and whether this local Agent has verified quorum authority.
+
+### Required runtime configuration for this first slice
+
+Set these variables on every Agent in the same Watch-ID group:
+
+- `RAFT_DATA_DIR`: a persistent directory mounted into the container. Each Watch-ID group gets a separate subdirectory. Do not place it only in an ephemeral container layer; losing it destroys that Agent's durable Raft history.
+- `RAFT_INITIAL_VOTERS`: the same complete comma-separated voter list on every configured voter, in the form `AgentID=libp2pPeerID,AgentID=libp2pPeerID`. It must contain at least two distinct voters and include the local AgentID paired with its actual PeerID. It remains required on restart and must match the committed voter configuration.
+
+The local AgentID is available from the authenticated `/identity` endpoint. The libp2p PeerID is available from the P2P status/network output after Watch-ID pairing. Do not guess either value. A first bootstrap with fewer than two configured voters is rejected. If the variables are not configured, Raft does not start and the API reports no representative.
+
+### Not yet implemented or verified
+
+- Dynamic voter admission/removal and joint-consensus membership changes. This first slice intentionally rejects a persisted voter configuration that differs from the configured allowlist.
+- Committed priority-order update API and automatic primary/backup candidate reporting.
+- SWIM failure detection integration.
+- WebApp notification authorization/fencing and stale-term/duplicate-event rejection at the WebApp boundary.
+- Full multi-node tests for two-node quorum loss, three-node majority partitions, simultaneous bootstrap, full-cluster restart, and disk recovery.
+- Successful GitHub Actions confirmation for this implementation slice.
+
+Do not use this first slice as a production-ready cluster until the remaining items and CI tests are complete.
 
 ## Explicit non-goals
 
