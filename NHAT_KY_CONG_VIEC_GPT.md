@@ -19,3 +19,9 @@
 - Snapshot quá 45 giây vẫn được giữ để tham khảo nhưng được đánh dấu `stale`; không coi dữ liệu cũ là trạng thái hiện hành.
 - Bổ sung kiểm thử giới hạn 16 KiB và kiểm thử giữ snapshot cũ với nhãn stale.
 - Ghi rõ WebApp transport chưa được triển khai; giới hạn 16 KiB cho đường Agent đại diện ↔ WebApp sẽ được áp dụng khi có kênh truyền thực tế.
+
+## 2026-12-31 — Loại Agent stale khỏi lựa chọn đại diện
+- Sửa hàm chọn Agent đại diện: chỉ xét các Agent có snapshot fresh trong cửa sổ 45 giây.
+- Agent stale không còn khả năng được chọn, kể cả khi AgentID của nó đứng trước các Agent khác.
+- Nếu tất cả snapshot đều stale hoặc không có Agent fresh, trả về chuỗi rỗng để biểu thị hiện không có đại diện; không tự động chọn Agent cục bộ đã stale.
+- Bổ sung kiểm thử chọn Agent fresh có AgentID nhỏ nhất và kiểm thử trường hợp tất cả Agent đều stale.

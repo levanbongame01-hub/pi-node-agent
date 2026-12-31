@@ -15,3 +15,8 @@
 - Cache RAM giữ một trạng thái mới nhất cho mỗi Agent, không lưu phiên bản lịch sử.
 - Trạng thái quá 45 giây được giữ lại nhưng đánh dấu stale.
 - Đường truyền Agent đại diện ↔ WebApp cũng đã thống nhất mục tiêu 16 KiB/thông điệp, nhưng chưa có WebApp transport trong mã nguồn hiện tại nên chưa thể áp dụng hoặc kiểm thử ở đầu kết nối đó.
+
+## 2026-12-31 — Chỉ chọn Agent đại diện còn fresh
+- Chỉ Agent có trạng thái fresh (cập nhật trong vòng 45 giây) mới đủ điều kiện làm đại diện.
+- Agent stale bị loại khỏi cuộc chọn; nếu không còn Agent fresh thì không có đại diện.
+- Bổ sung kiểm thử cho cả trường hợp có Agent stale xen kẽ và trường hợp toàn bộ Agent stale.

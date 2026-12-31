@@ -196,3 +196,34 @@ func TestSnapshotRetainsLastKnownStatusAndMarksItStale(t *testing.T) {
 		t.Fatal("derived freshness must not be written back into the cached source status")
 	}
 }
+
+func TestRepresentativeIgnoresStaleAgents(t *testing.T) {
+	now := time.Now().UTC()
+	n := &Network{
+		agentID: "agent-stale",
+		states: map[string]Status{
+			"agent-stale": {AgentID: "agent-stale", PeerID: "peer-stale", UpdatedAt: now.Add(-statusFreshnessWindow - time.Second)},
+			"agent-z":     {AgentID: "agent-z", PeerID: "peer-z", UpdatedAt: now},
+			"agent-b":     {AgentID: "agent-b", PeerID: "peer-b", UpdatedAt: now},
+		},
+	}
+	if got := n.Representative(); got != "agent-b" {
+		t.Fatalf("expected the smallest fresh AgentID to be representative, got %q", got)
+	}
+}
+
+func TestRepresentativeIsEmptyWhenAllAgentsAreStale(t *testing.T) {
+	old := time.Now().UTC().Add(-statusFreshnessWindow - time.Second)
+	n := &Network{
+		agentID: "agent-stale",
+		states: map[string]Status{
+			"agent-stale": {AgentID: "agent-stale", PeerID: "peer-stale", UpdatedAt: old},
+		},
+	}
+	if got := n.Representative(); got != "" {
+		t.Fatalf("expected no representative when all known Agents are stale, got %q", got)
+	}
+	if n.IsRepresentative() {
+		t.Fatal("a stale Agent must not identify itself as representative")
+	}
+}

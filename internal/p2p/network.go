@@ -277,13 +277,21 @@ func (n *Network) Snapshot() []Status {
 	return out
 }
 
-// This deterministic local choice is not a quorum election. Network partitions
-// can temporarily produce different representatives in different partitions.
+// Representative selects the lexicographically smallest AgentID among fresh
+// snapshots only. If no fresh Agent is known, there is no representative.
+// This is a deterministic local choice, not a quorum election; network
+// partitions can temporarily produce different representatives.
 func (n *Network) Representative() string {
 	states := n.Snapshot()
-	if len(states)==0 { return n.agentID }
-	leader := states[0].AgentID
-	for _, s := range states[1:] { if s.AgentID < leader { leader = s.AgentID } }
+	leader := ""
+	for _, s := range states {
+		if s.Freshness != "fresh" {
+			continue
+		}
+		if leader == "" || s.AgentID < leader {
+			leader = s.AgentID
+		}
+	}
 	return leader
 }
 
