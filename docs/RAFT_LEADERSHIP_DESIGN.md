@@ -1,6 +1,6 @@
 # Raft leadership and representative design
 
-Status: first implementation slice is present on main. The Raft node, durable storage, and libp2p RPC stream are implemented; dynamic membership, backup selection, WebApp fencing, and full multi-node CI validation remain incomplete.
+Status: first implementation slice and an initial three-Agent libp2p integration test are present on main. The three-Agent test is awaiting CI results; dynamic membership, backup readiness connections, SWIM integration, WebApp fencing, and full recovery/partition validation remain incomplete.
 
 ## Decision
 
@@ -43,11 +43,11 @@ Persist Raft term, vote, log, committed membership configuration, and snapshots 
 ## Implementation sequence
 
 1. Add and pin the maintained Raft library and checksums; implement a durable Raft node/FSM with an injectable transport.
-2. Test elections, quorum loss, restart recovery, stale-term rejection, and safe membership changes using isolated multi-node test clusters.
-3. Integrate Raft transport with authenticated libp2p streams and the existing Agent identity.
-4. Add primary/backup selection using committed WebApp priority order.
-5. Connect SWIM failure suspicion, signaling readiness, and WebApp notification fencing.
-6. Add cross-platform CI and Docker integration tests before any live-network trial.
+2. Exercise leader election, quorum retention/loss, restart recovery, and network partitions with isolated multi-node libp2p test clusters.
+3. Implement safe voter admission/removal using the Raft library's supported configuration-change procedure.
+4. Add primary/backup readiness connections and SWIM failure suspicion without allowing SWIM to change quorum.
+5. Implement WebApp notification fencing with committed Raft term and duplicate-event rejection.
+6. Expand cross-platform CI and Docker integration tests before any live-network trial.
 
 ## Implemented first slice on main
 
@@ -78,7 +78,7 @@ The local AgentID is available from the authenticated `/identity` endpoint. The 
 - SWIM failure detection integration.
 - WebApp notification authorization/fencing and stale-term/duplicate-event rejection at the WebApp boundary.
 - Full multi-node tests for two-node quorum loss, three-node majority partitions, simultaneous bootstrap, full-cluster restart, and disk recovery.
-- CI run 52994934304: Ubuntu tests/vet/build, Linux race detector, and Docker image build passed. Windows cross-platform test job is still in progress; do not call the full matrix green yet.
+- CI run 52994934304 completed successfully: Ubuntu tests/vet/build, Windows cross-platform tests, Linux race detector, and Docker image build all passed. A newer run, 52996760471, is validating the three-Agent integration test; at the time of this update its race-detector job passed while Ubuntu, Windows, and Docker jobs were still running.
 
 Do not use this first slice as a production-ready cluster until the remaining items and CI tests are complete.
 
