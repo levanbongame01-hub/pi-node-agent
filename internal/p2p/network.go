@@ -67,6 +67,7 @@ type Network struct {
 	rendezvous string
 	signingKey crypto.PrivKey
 	mu sync.RWMutex
+	connectionMu sync.Mutex
 	states map[string]Status
 	cancel context.CancelFunc
 }
@@ -177,6 +178,10 @@ func StartInGroup(parent context.Context, agentID string, privateKey ed25519.Pri
 		go discoveryutil.Advertise(ctx, rd, rendezvous)
 		go n.discoverDHT(ctx, rd)
 	}
+	h.Network().Notify(&network.NotifyBundle{ConnectedF: func(_ network.Network, conn network.Conn) {
+		// A simultaneous dial from both sides can create duplicate transports.
+		go n.enforceUniquePeerConnections()
+	}})
 	go n.receive(ctx)
 	go n.maintain(ctx)
 	go n.publishLoop(ctx)
@@ -316,7 +321,46 @@ func (n *Network) maintain(ctx context.Context) {
 	}
 }
 
+// enforceUniquePeerConnections keeps one physical libp2p connection per
+// remote Agent. Both endpoints use the same deterministic direction rule:
+// the lexicographically smaller PeerID prefers its outbound connection.
+func (n *Network) enforceUniquePeerConnections() {
+	if n.host == nil { return }
+	n.connectionMu.Lock()
+	defer n.connectionMu.Unlock()
+
+	byPeer := make(map[peer.ID][]network.Conn)
+	for _, conn := range n.host.Network().Conns() {
+		byPeer[conn.RemotePeer()] = append(byPeer[conn.RemotePeer()], conn)
+	}
+	localID := n.host.ID()
+	for remoteID, conns := range byPeer {
+		if len(conns) < 2 { continue }
+		preferred := network.DirInbound
+		if string(localID) < string(remoteID) { preferred = network.DirOutbound }
+		keep := conns[0]
+		for _, candidate := range conns[1:] {
+			keepPreferred := keep.Stat().Direction == preferred
+			candidatePreferred := candidate.Stat().Direction == preferred
+			if candidatePreferred && !keepPreferred {
+				keep = candidate
+				continue
+			}
+			if candidatePreferred == keepPreferred {
+				openedCandidate, openedKeep := candidate.Stat().Opened, keep.Stat().Opened
+				if openedCandidate.Before(openedKeep) || (openedCandidate.Equal(openedKeep) && candidate.ID() < keep.ID()) {
+					keep = candidate
+				}
+			}
+		}
+		for _, conn := range conns {
+			if conn.ID() != keep.ID() { _ = conn.Close() }
+		}
+	}
+}
+
 func (n *Network) enforceConnectionCaps() {
+	n.enforceUniquePeerConnections()
 	var inbound, outbound []network.Conn
 	for _, c := range n.host.Network().Conns() {
 		if c.Stat().Direction == network.DirInbound { inbound = append(inbound,c) } else if c.Stat().Direction == network.DirOutbound { outbound = append(outbound,c) }
