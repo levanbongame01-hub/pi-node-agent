@@ -129,3 +129,8 @@
 - API status/network hiển thị leader AgentID, backup candidate, priority order, Raft term và cờ xác minh quorum trên Agent đang trả lời.
 - Bổ sung test cho API cập nhật priority có xác thực. CI của commit mới đang chạy; chưa xác nhận đạt.
 - Chưa có cơ chế duy trì kết nối signaling/WebApp và 3 incoming + 3 outgoing slot dành riêng cho đại diện/dự bị; đây là phần tích hợp tiếp theo.
+
+## 2026-12-31 — Xác minh CI từng phần cho lõi Raft
+- CI run 52994934304: Ubuntu tests/vet/build PASS, Linux race detector PASS, Docker image build PASS.
+- Windows cross-platform test đang chạy; chưa kết luận toàn bộ CI pass.
+- Đã sửa BootstrapCluster theo đúng API thư viện (trả error trực tiếp), bổ sung context import cho test API. Không coi các lượt CI lỗi trước đó là thành công.
