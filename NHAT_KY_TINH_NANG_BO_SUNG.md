@@ -79,3 +79,10 @@
 - CI phát hiện `StartInGroup` trả về `(*Network, error)` ở các nhánh xử lý nhưng chữ ký hàm chưa khai báo kiểu trả về.
 - Cập nhật chữ ký hàm thành `(*Network, error)` để khớp với luồng khởi tạo và xử lý lỗi hiện có.
 - Chờ CI chạy lại để xác nhận test, vet, build và Docker build.
+
+## 2026-12-31 — Bộ kiểm thử GitHub trước thử nghiệm thực tế
+- CI chạy kiểm thử đa nền tảng Ubuntu/Windows, race detector Linux, vet, build và Docker build độc lập.
+- Bổ sung test xác nhận trần 8 inbound + 8 outbound, chữ ký Ed25519 chống sửa nội dung, API preflight PNA, rate limit, LAN-only pairing và kiểm tra JSON nghiêm ngặt.
+- Bổ sung `go.sum`, cập nhật danh sách dependency gián tiếp trong `go.mod`, chuẩn hóa LF bằng `.gitattributes` để kiểm tra dependency nhất quán trên Windows/Linux.
+- Ghi chú thay thế: các mục lịch sử mô tả HMAC phụ thuộc FCM Token đã bị quyết định mới hơn thay thế; xác thực Agent-Agent hiện dùng chữ ký Ed25519 của Agent. FCM Token không thuộc signaling, namespace, xác thực hoặc bản tin P2P.
+- Lượt CI Linux đã qua test, race detector, vet, build và Docker build; lượt CI có `.gitattributes` đang xác nhận lại Windows.
