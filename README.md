@@ -85,3 +85,10 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - Relay addresses are deployment configuration, not hard-coded public infrastructure. The system operator must provide and monitor trusted public relay nodes; an empty setting means no relay fallback is available.
 - Bootstrap peers remain configured separately with `P2P_BOOTSTRAP`. They provide initial discovery/connectivity and are not automatically assumed to be relay services.
 - This is transport-level NAT traversal only. The WebApp API, pairing transport security, and Watch-ID-scoped P2P authorization still require implementation before remote WebApp access is considered production-ready.
+
+
+## Duplicate P2P connection handling
+- Each Agent normalizes libp2p connections to at most one physical connection per remote PeerID.
+- If both peers dial each other simultaneously and create duplicate transports, both endpoints apply the same deterministic rule: the lower PeerID prefers its outbound connection and the higher PeerID prefers its inbound connection. A tie keeps the oldest connection, then the lexicographically smaller connection ID.
+- Normalization runs when a connection is established and during periodic connection maintenance. Bidirectional data exchange remains available over the retained connection.
+- This does not yet implement Raft elections, primary/backup representative roles, reserved 3+3 onboarding slots, or persistent signaling sessions; those remain unfinished implementation steps.
