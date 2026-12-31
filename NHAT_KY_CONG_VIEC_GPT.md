@@ -137,3 +137,11 @@
 - Thêm unit test cho voter config, FSM priority order và snapshot/restore; thay test đại diện cũ bằng yêu cầu không có Raft thì không được tự nhận đại diện.
 - Chưa xác nhận build/test/vet/race/Docker bằng GitHub Actions; lượt truy vấn workflow/status hiện chưa trả về run hoặc check result. Không ghi nhận implementation slice này là đã CI pass.
 - Còn thiếu: integration test nhiều Agent, kiểm thử mất quorum/partition/restart, dynamic membership, backup candidate, API commit priority order, SWIM và WebApp fencing. Cần mount RAFT_DATA_DIR vào vùng lưu trữ bền vững của Docker; nếu mất thư mục này, lịch sử Raft cục bộ bị mất.
+
+## 2026-12-31 — Bổ sung vai trò dự bị và API ưu tiên ứng viên qua Raft
+- Thêm hàm chọn backup candidate từ priority order đã commit và voter configuration của Raft; ứng viên dự bị không có quyền lãnh đạo hoặc gửi notification.
+- Bổ sung kiểm tra priority order phải chứa đầy đủ mọi voter hiện hành, không thiếu, không trùng và không chứa non-voter; chỉ Raft leader đã VerifyLeader mới được commit.
+- Bổ sung POST /api/v1/raft/priority có Bearer credential; API chuyển danh sách ưu tiên vào Raft log, chỉ trả thành công sau khi commit, trả 409 nếu không commit được.
+- GET /api/v1/network và /p2p/status hiển thị leader, backup candidate, priority order, term và trạng thái quorum cục bộ.
+- Bổ sung test API xác thực credential và kiểm tra priority order đi qua hook commit.
+- CI cho lượt code này đang được chạy; chưa ghi nhận pass cho Ubuntu, Windows, race detector hoặc Docker. Dynamic membership, signaling readiness, slot dự phòng 3+3 và WebApp notification fencing vẫn chưa hoàn tất.
