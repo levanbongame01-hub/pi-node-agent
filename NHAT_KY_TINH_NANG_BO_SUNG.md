@@ -86,3 +86,10 @@
 - Bổ sung `go.sum`, cập nhật danh sách dependency gián tiếp trong `go.mod`, chuẩn hóa LF bằng `.gitattributes` để kiểm tra dependency nhất quán trên Windows/Linux.
 - Ghi chú thay thế: các mục lịch sử mô tả HMAC phụ thuộc FCM Token đã bị quyết định mới hơn thay thế; xác thực Agent-Agent hiện dùng chữ ký Ed25519 của Agent. FCM Token không thuộc signaling, namespace, xác thực hoặc bản tin P2P.
 - Lượt CI Linux đã qua test, race detector, vet, build và Docker build; lượt CI có `.gitattributes` đang xác nhận lại Windows.
+
+
+## 2026-12-31 — Mỗi cặp Agent chỉ giữ một kết nối P2P vật lý
+- Loại bỏ kết nối trùng khi hai Agent đồng thời chủ động kết nối nhau.
+- Mỗi cặp vẫn truyền và nhận dữ liệu đồng thời trên kết nối duy nhất còn lại.
+- Quy tắc chống trùng áp dụng cho mọi Agent, không phân biệt đại diện chính, dự bị hay thành viên.
+- Giới hạn tổng thể vẫn là tối đa 8 incoming và 8 outgoing; phân bổ slot dự phòng 3+3 cho đại diện chính/dự bị sẽ triển khai cùng cơ chế vai trò sau khi có bầu chọn an toàn.
