@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/levanbongame01-hub/pi-node-agent/internal/p2p"
+	"github.com/levanbongame01-hub/pi-node-agent/internal/pinode"
 	"github.com/levanbongame01-hub/pi-node-agent/internal/system"
 )
 
@@ -85,9 +86,17 @@ func main() {
 		net.UpdateLocalStatus(&percent)
 	}
 	updateRAM()
+	updatePiNodeStatus := func() {
+		status := pinode.Discover(ctx)
+		if status.NodeStatus == "detected" {
+			log.Printf("Pi Node detected: Horizon %s, sync %s, core ledger %d, ingest ledger %d, peer port %s", status.HorizonStatus, status.SyncStatus, status.CoreLedger, status.IngestLedger, status.PeerPortStatus)
+		}
+		net.UpdateLocalPiNodeStatus(status)
+	}
+	updatePiNodeStatus()
 	go func(){
 		ticker:=time.NewTicker(15*time.Second);defer ticker.Stop()
-		for{select{case <-ctx.Done():return;case <-ticker.C:updateRAM()}}
+		for{select{case <-ctx.Done():return;case <-ticker.C:updateRAM();updatePiNodeStatus()}}
 	}()
 
 
