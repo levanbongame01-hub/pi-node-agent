@@ -20,6 +20,8 @@ import (
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	discoveryutil "github.com/libp2p/go-libp2p/p2p/discovery/util"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
+
+	"github.com/levanbongame01-hub/pi-node-agent/internal/pinode"
 )
 
 const (
@@ -35,6 +37,7 @@ type Status struct {
 	State string `json:"state"`
 	UpdatedAt time.Time `json:"updated_at"`
 	RAMUsagePercent *float64 `json:"ram_usage_percent,omitempty"`
+	PiNode *pinode.Status `json:"pi_node,omitempty"`
 }
 
 type discoveryNotifee struct { h host.Host }
@@ -164,6 +167,20 @@ func (n *Network) UpdateLocalStatus(ramUsagePercent *float64) {
 	n.mu.Unlock()
 	n.publishLocalState()
 }
+// UpdateLocalPiNodeStatus replaces this Agent's current Pi Node status snapshot.
+func (n *Network) UpdateLocalPiNodeStatus(status pinode.Status) {
+	n.mu.Lock()
+	s := n.states[n.agentID]
+	s.AgentID = n.agentID
+	s.PeerID = n.host.ID().String()
+	s.State = "online"
+	s.UpdatedAt = time.Now().UTC()
+	s.PiNode = &status
+	n.states[n.agentID] = s
+	n.mu.Unlock()
+	n.publishLocalState()
+}
+
 func (n *Network) publishLocalState() {
 	n.mu.RLock();s:=n.states[n.agentID];n.mu.RUnlock()
 	b,err:=json.Marshal(s);if err!=nil{return}
