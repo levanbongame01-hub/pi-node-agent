@@ -18,7 +18,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/discovery/mdns"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
-	discoveryutil "github.com/libp2p/go-libp2p/p2p/discovery"
+	discoveryutil "github.com/libp2p/go-libp2p/p2p/discovery/util"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
 )
 
