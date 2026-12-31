@@ -14,8 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/levanbongame01-hub/pi-node-agent/internal/p2p"
+	"github.com/levanbongame01-hub/pi-node-agent/internal/system"
 )
 
 const (
@@ -75,7 +77,19 @@ func zero(b []byte) { for i:=range b { b[i]=0 } }
 func main() {
 	id,signingKey,err:=buildIdentity(); if err!=nil { log.Fatal(err) }; defer zero(signingKey)
 	ctx,cancel:=context.WithCancel(context.Background()); defer cancel()
-	net,err:=p2p.Start(ctx,id.AgentID,signingKey); if err!=nil { log.Fatalf("start P2P: %v",err) }; defer net.Close()
+	net,err:=p2p.Start(ctx,id.AgentID,signingKey); if err!=nil { log.Fatalf("start P2P: %v",err) }; defer net.Close();
+	// Publish only host OS RAM usage, never the Agent container limit.
+	updateRAM:=func(){
+		percent,err:=system.ReadRAMUsagePercent()
+		if err!=nil{log.Printf("read host OS RAM usage: %v",err);net.UpdateLocalStatus(nil);return}
+		net.UpdateLocalStatus(&percent)
+	}
+	updateRAM()
+	go func(){
+		ticker:=time.NewTicker(15*time.Second);defer ticker.Stop()
+		for{select{case <-ctx.Done():return;case <-ticker.C:updateRAM()}}
+	}()
+
 
 	port:=strings.TrimSpace(os.Getenv("PORT")); if port=="" { port="8080" }
 	http.HandleFunc("/healthz",func(w http.ResponseWriter,r *http.Request) { w.Header().Set("Content-Type","application/json"); _,_=w.Write([]byte(`{"status":"ok"}`)) })
