@@ -101,3 +101,11 @@
 - Bổ sung test API cho Private Network Access preflight, rate limit và reset cửa sổ, từ chối ghép nối từ IP Internet công cộng, JSON có trường lạ hoặc dữ liệu nối thêm.
 - Thêm `.gitattributes` ép LF để Git checkout trên Windows không làm sai khác nội dung `go.mod`/`go.sum` khi chạy kiểm tra tidy.
 - Kết quả Linux ở lượt CI mở rộng: test, race detector, vet, build và Docker build đã qua; Windows đang được xác nhận ở lượt chạy mới sau khi chuẩn hóa LF.
+
+
+## 2026-12-31 — Loại bỏ kết nối vật lý trùng giữa cùng một cặp Agent
+- Bổ sung chuẩn hóa kết nối libp2p: mỗi PeerID từ xa chỉ giữ tối đa một kết nối vật lý.
+- Khi hai Agent đồng thời chủ động dial nhau, hai đầu áp dụng cùng quy tắc xác định: PeerID nhỏ hơn ưu tiên kết nối outbound; PeerID lớn hơn ưu tiên kết nối inbound. Nếu cùng hướng, giữ kết nối mở sớm hơn; nếu hòa, so sánh connection ID.
+- Chạy chuẩn hóa khi có kết nối mới và trong chu kỳ bảo trì định kỳ; kết nối còn lại vẫn hỗ trợ truyền/nhận hai chiều.
+- Bổ sung kiểm thử tích hợp hai Agent dial đồng thời và xác nhận mỗi phía chỉ còn một kết nối đến peer kia.
+- Các phần bầu chọn Raft, vai trò đại diện chính/dự bị, 3+3 slot tiếp nhận và signaling thường trực chưa được ghi nhận là hoàn tất trong bước này.
