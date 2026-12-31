@@ -124,3 +124,16 @@
 - Yêu cầu lưu bền vững term, vote, log, membership configuration và snapshot; phục hồi toàn cụm phải dựa trên quorum và trạng thái đã lưu.
 - WebApp priority order chỉ là thứ tự ưu tiên ứng viên, phải được commit qua Raft; không phải quyền cấp vai trò.
 - Tạo docs/RAFT_LEADERSHIP_DESIGN.md làm hợp đồng triển khai. Đây là tài liệu thiết kế, chưa phải mã Raft tích hợp; các bước thư viện, transport libp2p, FSM, persistence và kiểm thử vẫn đang chờ triển khai.
+
+## 2026-12-31 — Triển khai lát cắt đầu tiên của Raft trên main
+- Thêm HashiCorp Raft v1.7.3 và raft-boltdb/v2 v2.3.0; dùng BoltDB để lưu bền vững Raft log/stable state và FileSnapshotStore cho snapshot.
+- Tạo package internal/raftlead: FSM lưu priority order đã commit; bootstrap yêu cầu ít nhất 2 voter; cấu hình voter dùng AgentID=libp2pPeerID; từ chối AgentID/PeerID trùng hoặc thiếu Agent cục bộ.
+- Viết transport adapter cho HashiCorp Raft chạy qua libp2p stream, dùng protocol riêng theo Watch-ID namespace, không mở cổng TCP Raft mới.
+- Giới hạn cả chiều nhận và chiều dial Raft RPC vào PeerID thuộc voter allowlist; libp2p xác thực PeerID từ kết nối.
+- Khi khởi động lại, đối chiếu voter allowlist cấu hình với voter configuration đã lưu; không tự ý chấp nhận thay đổi danh sách voter. Dynamic membership/joint consensus chưa được bật.
+- Nối Raft vào P2P Network khi có RAFT_DATA_DIR; yêu cầu RAFT_INITIAL_VOTERS trên mọi Agent. Không cấu hình Raft thì không có đại diện.
+- Thay hàm chọn đại diện theo AgentID nhỏ nhất bằng Raft Leader; chỉ báo Agent cục bộ có quyền đại diện sau khi VerifyLeader xác nhận quorum.
+- API trạng thái trả leader AgentID, Raft term và cờ quorum authorization cục bộ.
+- Thêm unit test cho voter config, FSM priority order và snapshot/restore; thay test đại diện cũ bằng yêu cầu không có Raft thì không được tự nhận đại diện.
+- Chưa xác nhận build/test/vet/race/Docker bằng GitHub Actions; lượt truy vấn workflow/status hiện chưa trả về run hoặc check result. Không ghi nhận implementation slice này là đã CI pass.
+- Còn thiếu: integration test nhiều Agent, kiểm thử mất quorum/partition/restart, dynamic membership, backup candidate, API commit priority order, SWIM và WebApp fencing. Cần mount RAFT_DATA_DIR vào vùng lưu trữ bền vững của Docker; nếu mất thư mục này, lịch sử Raft cục bộ bị mất.
