@@ -155,3 +155,32 @@ func TestPairingCodeGenerationIsLoopbackOnly(t *testing.T) {
 	api.ServeHTTP(localRec, local)
 	if localRec.Code != http.StatusOK { t.Fatalf("loopback code generation status=%d body=%s", localRec.Code, localRec.Body.String()) }
 }
+
+func TestAPIRaftPriorityRequiresCredentialAndCommitsThroughHook(t *testing.T) {
+	manager := NewManager()
+	code, _, _ := manager.NewPairingCode(time.Now())
+	_, credential, err := manager.ApplyPairingWithCredential(code, "watch-raft", "fcm-hidden", time.Now())
+	if err != nil { t.Fatal(err) }
+
+	priority := []string{"agent-a", "agent-b"}
+	committed := false
+	api := NewAPI(manager, []string{testOrigin}, APIHooks{
+		PriorityOrder: func() []string { return priority },
+		BackupCandidate: func() string { return "agent-b" },
+		SetPriorityOrder: func(_ context.Context, ids []string) error {
+			committed = true
+			priority = append([]string(nil), ids...)
+			return nil
+		},
+	})
+	body := `{"priority_order":["agent-b","agent-a"]}`
+	unauthorized := apiRequest(api, http.MethodPost, "/api/v1/raft/priority", body, "")
+	if unauthorized.Code != http.StatusUnauthorized { t.Fatalf("unauthorized priority update status=%d", unauthorized.Code) }
+
+	updated := apiRequest(api, http.MethodPost, "/api/v1/raft/priority", body, credential)
+	if updated.Code != http.StatusOK { t.Fatalf("priority update status=%d body=%s", updated.Code, updated.Body.String()) }
+	if !committed || priority[0] != "agent-b" { t.Fatal("priority order was not passed to the Raft commit hook") }
+	if !strings.Contains(updated.Body.String(), "agent-b") || !strings.Contains(updated.Body.String(), "backup_candidate_agent_id") {
+		t.Fatalf("priority response missing committed order or backup candidate: %s", updated.Body.String())
+	}
+}
