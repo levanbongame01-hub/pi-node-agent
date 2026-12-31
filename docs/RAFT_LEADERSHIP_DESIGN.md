@@ -59,6 +59,8 @@ The following code is now present:
 - The local FSM stores the replicated priority order. Changes can only be applied through a Raft log entry.
 - The API's representative result now comes from the Raft leader. The local Agent reports itself as authorized only after Raft's VerifyLeader quorum check. If Raft is not configured, there is deliberately no representative; the former lexicographic local choice has been removed.
 - The status API exposes the leader AgentID, Raft term, and whether this local Agent has verified quorum authority.
+- The authenticated Agent API now accepts `POST /api/v1/raft/priority`. It requires the WebApp Bearer credential and commits a complete ordering of every current voter through Raft; it rejects missing, duplicate, or non-voter IDs. A successful response includes the committed order and the next backup candidate.
+- The backup candidate is the first voter in the committed priority order after the current leader. It is a readiness/preference role only and has no authority to send WebApp notifications or to self-promote. If there is no elected leader or no committed priority order, no backup is reported.
 
 ### Required runtime configuration for this first slice
 
