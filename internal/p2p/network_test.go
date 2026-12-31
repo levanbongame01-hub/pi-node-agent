@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,11 +164,11 @@ func TestThreeAgentsRelayStatusAcrossTwoHopPath(t *testing.T) {
 
 
 func TestEncodeStatusEnforcesSixteenKiBLimit(t *testing.T) {
-	under := Status{AgentID: "agent-a", PeerID: "peer-a", State: string(make([]byte, MaxMessageBytes/2))}
+	under := Status{AgentID: "agent-a", PeerID: "peer-a", State: strings.Repeat("a", MaxMessageBytes/2)}
 	if _, err := encodeStatus(under); err != nil {
 		t.Fatalf("expected a payload below 16 KiB to be accepted: %v", err)
 	}
-	over := Status{AgentID: "agent-a", PeerID: "peer-a", State: string(make([]byte, MaxMessageBytes))}
+	over := Status{AgentID: "agent-a", PeerID: "peer-a", State: strings.Repeat("a", MaxMessageBytes)}
 	if _, err := encodeStatus(over); err == nil {
 		t.Fatal("expected a payload exceeding 16 KiB to be rejected")
 	}
