@@ -1,6 +1,6 @@
 # Raft leadership and representative design
 
-Status: first implementation slice and an initial three-Agent libp2p integration test are present on main. The three-Agent test is awaiting CI results; dynamic membership, backup readiness connections, SWIM integration, WebApp fencing, and full recovery/partition validation remain incomplete.
+Status: first implementation slice and a three-Agent libp2p integration test are present on main. The three-Agent election/replication/quorum test passed CI run 52996994329 on Ubuntu, Windows, Linux Race Detector, and Docker. A durable follower-restart extension is now on main and awaits CI run 52998433285. Dynamic membership, backup readiness connections, SWIM integration, WebApp fencing, and partition/full-cluster recovery validation remain incomplete.
 
 ## Decision
 
@@ -78,7 +78,8 @@ The local AgentID is available from the authenticated `/identity` endpoint. The 
 - SWIM failure detection integration.
 - WebApp notification authorization/fencing and stale-term/duplicate-event rejection at the WebApp boundary.
 - Full multi-node tests for two-node quorum loss, three-node majority partitions, simultaneous bootstrap, full-cluster restart, and disk recovery.
-- CI run 52994934304 completed successfully: Ubuntu tests/vet/build, Windows cross-platform tests, Linux race detector, and Docker image build all passed. A newer run, 52996760471, is validating the three-Agent integration test; at the time of this update its race-detector job passed while Ubuntu, Windows, and Docker jobs were still running.
+- CI run 52996994329 completed successfully with all four jobs passing: Ubuntu cross-platform tests, Windows cross-platform tests, Linux race detector, and Docker image build. This run validates three-Agent election, leader convergence, priority-order replication, quorum with two of three voters, and loss of leadership verification with one of three voters.
+- Commit 463592e1f556cbe19a50943add167e3a2104de89 extends the integration test to restart a follower using its existing durable data directory and verify recovery/catch-up of committed state. CI run 52998433285 is queued; this restart extension is not yet verified.
 
 Do not use this first slice as a production-ready cluster until the remaining items and CI tests are complete.
 
