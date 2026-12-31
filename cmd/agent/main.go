@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -142,24 +141,6 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(id)
-	})
-
-	http.HandleFunc("/sign", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		challenge, err := io.ReadAll(io.LimitReader(r.Body, 4097))
-		if err != nil || len(challenge) == 0 || len(challenge) > 4096 {
-			http.Error(w, "challenge must contain 1..4096 bytes", http.StatusBadRequest)
-			return
-		}
-		signature := ed25519.Sign(signingKey, challenge)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"public_key_ed25519": id.PublicKey,
-			"signature_ed25519": hex.EncodeToString(signature),
-		})
 	})
 
 	addr := ":" + port
