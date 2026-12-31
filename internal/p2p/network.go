@@ -64,6 +64,7 @@ type Network struct {
 	sub *pubsub.Subscription
 	agentID string
 	networkID string
+	rendezvous string
 	mu sync.RWMutex
 	states map[string]Status
 	cancel context.CancelFunc
@@ -121,7 +122,7 @@ func StartInGroup(parent context.Context, agentID string, privateKey ed25519.Pri
 	h, err := libp2p.New(options...)
 	if err != nil { cancel(); return nil, err }
 
-	n := &Network{host:h, agentID:agentID, networkID:networkID, states:make(map[string]Status), cancel:cancel}
+	n := &Network{host:h, agentID:agentID, networkID:networkID, rendezvous:rendezvous, states:make(map[string]Status), cancel:cancel}
 	n.states[agentID] = Status{AgentID:agentID, PeerID:h.ID().String(), State:"online", UpdatedAt:time.Now().UTC()}
 
 	kad, err := dht.New(ctx, h, dht.Mode(dht.ModeAuto))
@@ -166,7 +167,7 @@ func StartInGroup(parent context.Context, agentID string, privateKey ed25519.Pri
 
 func (n *Network) discoverDHT(ctx context.Context, rd *routing.RoutingDiscovery) {
 	for {
-		peers, err := discoveryutil.FindPeers(ctx, rd, rendezvous)
+		peers, err := discoveryutil.FindPeers(ctx, rd, n.rendezvous)
 		if err == nil {
 			for _, info := range peers {
 				if info.ID == n.host.ID() { continue }
