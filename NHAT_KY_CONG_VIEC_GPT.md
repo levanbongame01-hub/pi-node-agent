@@ -35,3 +35,12 @@
 - Mỗi lần ghép nối/cập nhật hợp lệ tăng phiên bản; thay FCM Token nhưng giữ Watch ID không làm đổi NetworkID.
 - Bổ sung kiểm thử mã ghép nối, hết hạn, khóa thử sai, dùng một lần, cập nhật token và ổn định NetworkID.
 - Chưa triển khai API WebApp, lưu bền vững, xác thực nhóm peer, DHT/GossipSub theo NetworkID hoặc đồng bộ token qua toàn mạng; các phần này cần hoàn thiện ở bước tích hợp tiếp theo.
+
+
+## 2026-12-31 — Bật NAT hole punching và relay fallback có cấu hình
+- Bật libp2p hole punching để các Agent thử thiết lập kết nối trực tiếp xuyên NAT.
+- Bổ sung cấu hình danh sách Circuit Relay v2 công khai qua biến môi trường `P2P_RELAY_MULTIADDRS`; mỗi địa chỉ phải có multiaddress hợp lệ và PeerID.
+- Khi có relay candidate, bật AutoRelay với danh sách relay tĩnh để Agent sau NAT có thể quảng bá địa chỉ relay; relay vẫn là đường dự phòng, hole punching có thể nâng cấp kết nối lên đường trực tiếp.
+- Không tự đặt địa chỉ relay giả định. Hệ thống triển khai phải cấp và giám sát relay công khai đáng tin cậy.
+- Ghi rõ bootstrap peer chỉ là điểm khởi đầu kết nối, không mặc định là relay.
+- API WebApp, bảo mật TLS cho ghép nối, xác thực nhóm theo Watch ID và kiểm thử NAT thực tế vẫn chưa hoàn tất; không tuyên bố luồng WebApp từ xa đã sẵn sàng production.
