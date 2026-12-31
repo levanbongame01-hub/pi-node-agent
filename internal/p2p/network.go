@@ -34,6 +34,7 @@ type Status struct {
 	PeerID string `json:"peer_id"`
 	State string `json:"state"`
 	UpdatedAt time.Time `json:"updated_at"`
+	RAMUsagePercent *float64 `json:"ram_usage_percent,omitempty"`
 }
 
 type discoveryNotifee struct { h host.Host }
@@ -145,9 +146,29 @@ func (n *Network) publishLoop(ctx context.Context) {
 	t := time.NewTicker(15*time.Second)
 	defer t.Stop()
 	for {
-		n.publishState("online")
+		n.publishLocalState()
 		select { case <-ctx.Done(): return; case <-t.C: }
 	}
+}
+
+// UpdateLocalStatus updates this Agent's live status. A nil value means RAM is unavailable.
+func (n *Network) UpdateLocalStatus(ramUsagePercent *float64) {
+	n.mu.Lock()
+	s:=n.states[n.agentID]
+	s.AgentID=n.agentID
+	s.PeerID=n.host.ID().String()
+	s.State="online"
+	s.UpdatedAt=time.Now().UTC()
+	s.RAMUsagePercent=ramUsagePercent
+	n.states[n.agentID]=s
+	n.mu.Unlock()
+	n.publishLocalState()
+}
+func (n *Network) publishLocalState() {
+	n.mu.RLock();s:=n.states[n.agentID];n.mu.RUnlock()
+	b,err:=json.Marshal(s);if err!=nil{return}
+	ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel()
+	if err:=n.topic.Publish(ctx,b);err!=nil{log.Printf("p2p publish status: %v",err)}
 }
 
 func (n *Network) publishState(state string) {
