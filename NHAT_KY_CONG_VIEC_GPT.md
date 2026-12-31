@@ -80,3 +80,11 @@
 - Tuần tự hóa thao tác pair/update cùng callback kích hoạt P2P để tránh đua khi thay Watch ID hoặc FCM Token.
 - Chuyển hàm thay linkage không xác thực thành hàm nội bộ unexported; đường API công khai chỉ dùng ReplaceAuthorized.
 - Cấu hình TLS tối thiểu 1.2, timeout đọc/ghi và giới hạn header 16 KiB; HTTP không TLS chỉ được bind loopback, kể cả khi người vận hành đặt wildcard address thì Agent sẽ từ chối khởi động.
+
+
+## 2026-12-31 — Tách Watch ID signaling khỏi FCM Token
+- Loại FCM Token khỏi API khởi tạo P2P, khóa xác thực, discovery và vòng đời kết nối.
+- Watch ID/NetworkID chỉ tạo namespace signaling và nhóm khám phá Agent; không phải bí mật xác thực.
+- Thay HMAC phụ thuộc FCM Token bằng chữ ký Ed25519 từ khóa riêng định danh của Agent; bên nhận kiểm tra bằng public key gắn với PeerID publisher đã được libp2p xác thực.
+- Thay đổi FCM Token không khởi động lại P2P hoặc ảnh hưởng xác thực Agent-Agent; FCM Token dành riêng cho thông báo đẩy đến WebApp.
+- Bổ sung kiểm thử chữ ký hợp lệ, chữ ký sai public key và loại bỏ kiểm thử xác thực phụ thuộc FCM Token.
