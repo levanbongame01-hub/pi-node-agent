@@ -6,3 +6,11 @@
 - Xác nhận Windows test đã hoàn tất PASS; cập nhật kết luận trước đó còn pending thành kết quả CI đầy đủ.
 - Kết quả này chỉ xác nhận các bước test/vet/build/race/Docker hiện có trong workflow. Chưa chứng minh vận hành thực tế multi-node, partition, quorum, restart/recovery hoặc production readiness.
 - Việc tiếp theo: bổ sung kiểm thử tích hợp nhiều Agent cho Raft/libp2p, đặc biệt leader election, cụm 2 voter mất quorum, partition và phục hồi sau restart; sau đó mới mở rộng membership/joint consensus và notification fencing.
+
+## 2026-12-31 — Thêm kiểm thử tích hợp Raft qua ba Agent libp2p
+- Thêm `internal/raftlead/node_integration_test.go` trên `main`, khởi tạo ba libp2p host độc lập với danh tính Ed25519 và kết nối transport mesh.
+- Bài test kiểm tra bầu đúng một Raft Leader, các node đồng thuận về leader, commit và replicate priority order.
+- Kiểm tra giữ quorum khi một trong ba voter dừng; sau khi hai voter dừng, node còn lại phải mất VerifyLeadership và không còn quyền đại diện.
+- Đây là kiểm thử tự động trên host loopback trong CI, chưa phải thử nghiệm NAT/Internet thực tế.
+- CI run 52996760471 cho commit 7e7dda44866ec4e3bb128fe8cbd222fd040e3da6 đang chạy; Race detector đã PASS, các job Ubuntu, Windows và Docker chưa hoàn tất tại thời điểm ghi nhật ký.
+- Chưa ghi nhận bài test tích hợp này PASS cho đến khi toàn bộ job kết thúc thành công.
