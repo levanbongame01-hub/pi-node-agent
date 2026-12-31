@@ -109,3 +109,9 @@
 - Chạy chuẩn hóa khi có kết nối mới và trong chu kỳ bảo trì định kỳ; kết nối còn lại vẫn hỗ trợ truyền/nhận hai chiều.
 - Bổ sung kiểm thử tích hợp hai Agent dial đồng thời và xác nhận mỗi phía chỉ còn một kết nối đến peer kia.
 - Các phần bầu chọn Raft, vai trò đại diện chính/dự bị, 3+3 slot tiếp nhận và signaling thường trực chưa được ghi nhận là hoàn tất trong bước này.
+
+
+## 2026-12-31 — Gia cố kiểm thử và tính đối xứng của chống kết nối P2P trùng
+- CI lượt đầu phát hiện bài test dial đồng thời giả định cả hai TLS handshake phải thành công; libp2p có thể từ chối một hoặc cả hai handshake đua nhau. Điều kiện kiểm thử được sửa: bảo đảm có ít nhất một kết nối hợp lệ trước khi kiểm tra số kết nối còn lại.
+- Quy tắc chọn kết nối trùng được gia cố: nếu hướng kết nối ưu tiên bằng nhau, hai đầu so sánh khóa tạo từ cặp multiaddress local/remote đã sắp xếp, để cùng chọn một kết nối vật lý thay vì dựa vào connection ID cục bộ.
+- Đang chờ CI đa nền tảng, race detector và Docker build xác nhận lại thay đổi.
