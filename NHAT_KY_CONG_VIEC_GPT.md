@@ -61,3 +61,10 @@
 - Khi Watch ID thay đổi qua API có xác thực, Agent đóng nhóm cũ và khởi động nhóm mới; thay FCM Token nhưng giữ Watch ID không đổi namespace.
 - Bổ sung API có xác thực GET /api/v1/status, GET /api/v1/agents (phân trang tối đa 32 Agent/lần), GET /api/v1/network; mọi response bị giới hạn 16 KiB.
 - Bổ sung kiểm thử cô lập hai nhóm Watch ID, phân trang, xác thực API và giới hạn response. Cần chờ CI xác nhận toàn bộ test/vet/build/Docker.
+
+## 2026-12-31 — Xác thực mật mã bản tin P2P trong từng nhóm Watch ID
+- Dẫn xuất khóa HMAC-SHA-256 riêng từ NetworkID (hash Watch ID) và FCM Token bằng domain separation.
+- Mỗi thông điệp trạng thái GossipSub được gắn MAC; Agent nhận chỉ chấp nhận khi MAC hợp lệ và PeerID publisher khớp danh tính Agent.
+- FCM Token gốc không được đưa vào thông điệp, topic, rendezvous, API status hoặc log; Network chỉ giữ khóa dẫn xuất trong RAM.
+- Bổ sung kiểm thử xác thực cùng token, từ chối token khác và kiểm tra không lộ token trong payload.
+- Khi FCM Token thay đổi, khóa nhóm cũng thay đổi; WebApp sau này phải cập nhật đồng bộ token tới tất cả Agent cùng Watch ID để các Agent hội tụ lại.
