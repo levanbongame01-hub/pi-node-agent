@@ -1,6 +1,7 @@
 package linkage
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,6 +30,9 @@ type APIHooks struct {
 	Status func() any
 	Agents func() []any
 	Network func() any
+	PriorityOrder func() []string
+	BackupCandidate func() string
+	SetPriorityOrder func(context.Context, []string) error
 }
 
 type rateWindow struct {
@@ -45,6 +49,10 @@ type pairRequest struct {
 type updateRequest struct {
 	WatchID string `json:"watch_id"`
 	FCMToken string `json:"fcm_token"`
+}
+
+type priorityOrderRequest struct {
+	PriorityOrder []string `json:"priority_order"`
 }
 
 type apiResponse struct {
@@ -179,6 +187,31 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if a.hooks.OnLinked != nil { a.hooks.OnLinked(snapshot.NetworkID, a.manager.FCMToken()) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: nextCredential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
+	case "/api/v1/raft/priority":
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w)
+			return
+		}
+		credential, ok := bearer(r)
+		if !ok || !a.manager.AuthenticateCredential(credential) {
+			writeAPI(w, http.StatusUnauthorized, apiResponse{Error: "unauthorized"})
+			return
+		}
+		var req priorityOrderRequest
+		if !decodeAPI(w, r, &req) { return }
+		if a.hooks.SetPriorityOrder == nil {
+			writeAPI(w, http.StatusServiceUnavailable, apiResponse{Error: "Raft priority updates unavailable"})
+			return
+		}
+		if err := a.hooks.SetPriorityOrder(r.Context(), req.PriorityOrder); err != nil {
+			writeAPI(w, http.StatusConflict, apiResponse{Error: "priority order was not committed by Raft"})
+			return
+		}
+		var order []string
+		var backup string
+		if a.hooks.PriorityOrder != nil { order = a.hooks.PriorityOrder() }
+		if a.hooks.BackupCandidate != nil { backup = a.hooks.BackupCandidate() }
+		writeLimitedJSON(w, map[string]any{"ok": true, "priority_order": order, "backup_candidate_agent_id": backup})
 	case "/api/v1/status", "/api/v1/agents", "/api/v1/network":
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)
