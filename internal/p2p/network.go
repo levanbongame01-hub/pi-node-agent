@@ -124,13 +124,22 @@ func (n *Network) discoverDHT(ctx context.Context, rd *routing.RoutingDiscovery)
 	}
 }
 
+// validStatusOrigin binds a status claim to the authenticated libp2p
+// publisher, not to the intermediate peer that forwarded the GossipSub message.
+func validStatusOrigin(s Status, origin peer.ID) bool {
+	return s.AgentID != "" && s.PeerID != "" && origin != "" && origin.String() == s.PeerID
+}
+
 func (n *Network) receive(ctx context.Context) {
 	for {
 		msg, err := n.sub.Next(ctx)
 		if err != nil { return }
 		var s Status
-		if err := json.Unmarshal(msg.Data, &s); err != nil || s.AgentID == "" || s.PeerID == "" { continue }
-		if msg.ReceivedFrom.String() != s.PeerID { continue }
+		if err := json.Unmarshal(msg.Data, &s); err != nil { continue }
+		// ReceivedFrom is the immediate forwarding peer. GetFrom is the
+		// authenticated original publisher; checking ReceivedFrom here
+		// breaks multi-hop GossipSub propagation.
+		if !validStatusOrigin(s, msg.GetFrom()) { continue }
 		if s.UpdatedAt.After(time.Now().Add(2*time.Minute)) || time.Since(s.UpdatedAt) > 2*time.Minute { continue }
 		n.mu.Lock()
 		old, ok := n.states[s.AgentID]

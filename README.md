@@ -11,7 +11,7 @@
 - mDNS discovers peers on the same LAN. `P2P_BOOTSTRAP` accepts comma-separated libp2p multiaddresses for initial connections across networks; DHT discovery is enabled.
 - Connection maintenance caps observed inbound and outbound connections at 8 each.
 - Status is kept only in RAM. There is no status history, replay store, or disk persistence.
-- A newly connected peer learns live status through GossipSub; it is not sent a historical backlog.
+- A newly connected peer learns current live status through ongoing GossipSub updates; it is not sent a historical backlog. Relayed updates are validated against the original publisher, not the intermediate forwarding peer.
 
 ## Representative limitation
 The representative is currently selected deterministically as the lexicographically smallest AgentID in each Agent's locally observed live view. This is a first implementation, **not a partition-safe consensus election**: during a network partition, two partitions may temporarily select different representatives. A membership/quorum protocol is required before using this role for security-critical or exclusive actions.
