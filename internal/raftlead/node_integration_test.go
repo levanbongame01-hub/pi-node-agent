@@ -14,9 +14,10 @@ import (
 )
 
 type integrationAgent struct {
-	id   string
-	host host.Host
-	node *Node
+	id      string
+	host    host.Host
+	node    *Node
+	dataDir string
 }
 
 func startIntegrationHost(t *testing.T, id string) host.Host {
@@ -101,7 +102,8 @@ func TestThreeNodeRaftElectionCommitAndQuorumLoss(t *testing.T) {
 	}
 
 	for _, agent := range agents {
-		node, err := Open(ctx, agent.host, agent.id, t.TempDir(), voterConfig, "raft-integration-test")
+		agent.dataDir = t.TempDir()
+		node, err := Open(ctx, agent.host, agent.id, agent.dataDir, voterConfig, "raft-integration-test")
 		if err != nil {
 			t.Fatalf("open Raft node %s: %v", agent.id, err)
 		}
@@ -155,7 +157,8 @@ func TestThreeNodeRaftElectionCommitAndQuorumLoss(t *testing.T) {
 		}
 	}
 
-	// One failed voter still leaves a majority of two out of three.
+	// Stop one follower, commit with the remaining 2/3 quorum, then restart
+	// the stopped follower from the exact same durable data directory.
 	if err := followers[0].node.Close(); err != nil {
 		t.Fatalf("stop first follower: %v", err)
 	}
@@ -165,12 +168,26 @@ func TestThreeNodeRaftElectionCommitAndQuorumLoss(t *testing.T) {
 		t.Fatalf("leader should commit with two of three voters: %v", err)
 	}
 
+	restarted, err := Open(ctx, followers[0].host, followers[0].id, followers[0].dataDir, voterConfig, "raft-integration-test")
+	if err != nil {
+		t.Fatalf("restart follower from durable Raft state: %v", err)
+	}
+	followers[0].node = restarted
+	waitFor(t, 10*time.Second, func() bool {
+		got := restarted.PriorityOrder()
+		return len(got) == len(order) && got[0] == order[0] && got[1] == order[1] && got[2] == order[2]
+	}, "restarted follower did not restore and catch up committed priority order")
+
 	// With only one of the three configured voters left, local leadership
 	// state alone must not authorize a commit or representative action.
 	if err := followers[1].node.Close(); err != nil {
 		t.Fatalf("stop second follower: %v", err)
 	}
 	followers[1].node = nil
+	if err := followers[0].node.Close(); err != nil {
+		t.Fatalf("stop restarted follower: %v", err)
+	}
+	followers[0].node = nil
 	waitFor(t, 10*time.Second, func() bool {
 		return leader.node.VerifyLeadership() != nil
 	}, "leader incorrectly retained quorum authorization after both followers stopped")
