@@ -46,3 +46,10 @@
 - API không cho phép plaintext bind ra LAN/WAN. HTTPS yêu cầu certificate có SAN phù hợp và được thiết bị điện thoại tin cậy; chưa coi tự ký certificate là giải pháp hoàn tất.
 - Phạm vi hiện tại mới gồm pairing, linkage update và linkage status; group-scoped P2P và các endpoint đọc trạng thái Agent/network sẽ triển khai tiếp.
 
+
+## 2026-12-31 — P2P riêng theo Watch ID và API trạng thái WebApp
+- P2P chỉ khởi động sau khi Agent ghép nối Watch ID + FCM Token thành công.
+- Mỗi Watch ID có DHT rendezvous, mDNS namespace và GossipSub topic riêng được tạo từ hash domain-separated; bản tin trạng thái không đi qua topic của nhóm Watch ID khác.
+- API WebApp đọc trạng thái Agent cục bộ, danh sách Agent phân trang và metadata mạng; yêu cầu credential hợp lệ.
+- Mỗi trang và mỗi response API tối đa 16 KiB; danh sách Agent trả tối đa 32 phần tử/trang.
+- Mã ghép nối được hiển thị trong Docker logs cục bộ; endpoint tạo lại mã bị giới hạn loopback để thiết bị khác trong LAN không thể tự chiếm quyền tạo mã.
