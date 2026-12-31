@@ -142,7 +142,8 @@ func main() {
 			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
 			if current==nil { return map[string]any{"linked":false,"connected_peers":0} }
 			snapshot:=current.Snapshot()
-			return map[string]any{"linked":true,"peer_id":current.PeerID(),"connected_peers":len(snapshot)-1,"representative_agent_id":current.Representative(),"is_representative":current.IsRepresentative()}
+			leader,term,authorized:=current.RaftLeadership()
+			return map[string]any{"linked":true,"peer_id":current.PeerID(),"connected_peers":len(snapshot)-1,"representative_agent_id":leader,"raft_term":term,"raft_authorized_here":authorized}
 		},
 	}
 	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins,apiHooks))
@@ -168,10 +169,11 @@ func main() {
 		snapshot:=current.Snapshot()
 		_ = json.NewEncoder(w).Encode(struct {
 			Representative string `json:"representative_agent_id"`
-			IsRepresentative bool `json:"is_representative"`
+			RaftTerm uint64 `json:"raft_term"`
+			RaftAuthorizedHere bool `json:"raft_authorized_here"`
 			ConnectedPeers int `json:"connected_peers"`
 			Agents []p2p.Status `json:"agents"`
-		}{current.Representative(),current.IsRepresentative(),len(snapshot)-1,snapshot})
+		}{current.RaftLeadership()})
 	})
 	certFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_CERT_FILE"))
 	keyFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_KEY_FILE"))
