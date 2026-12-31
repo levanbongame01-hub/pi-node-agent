@@ -3,6 +3,8 @@ package p2p
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"errors"
@@ -27,8 +29,8 @@ import (
 )
 
 const (
-	topicName = "pi-node-agent/status/v1"
-	rendezvous = "pi-node-agent-network-v1"
+	topicNamePrefix = "pi-node-agent/status/v1"
+	rendezvousPrefix = "pi-node-agent-network-v1"
 	maxInbound = 8
 	maxOutbound = 8
 	// MaxMessageBytes is the application-level ceiling for one P2P status message.
@@ -61,6 +63,7 @@ type Network struct {
 	topic *pubsub.Topic
 	sub *pubsub.Subscription
 	agentID string
+	networkID string
 	mu sync.RWMutex
 	states map[string]Status
 	cancel context.CancelFunc
@@ -87,9 +90,25 @@ func configuredRelayPeers() ([]peer.AddrInfo, error) {
 	return peers, nil
 }
 
+func groupNamespace(networkID string) string {
+	sum := sha256.Sum256([]byte("pi-node-agent/p2p-group/v1\x00" + networkID))
+	return hex.EncodeToString(sum[:16])
+}
+
 func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey) (*Network, error) {
+	return StartInGroup(parent, agentID, privateKey, "local-test-group")
+}
+
+// StartInGroup starts discovery and status gossip only inside the supplied
+// Watch-ID-derived NetworkID namespace. No global status topic is joined.
+func StartInGroup(parent context.Context, agentID string, privateKey ed25519.PrivateKey, networkID string) (*Network, error) {
 	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
 	if err != nil { return nil, err }
+	networkID = strings.TrimSpace(networkID)
+	if networkID == "" { return nil, errors.New("P2P group NetworkID is required") }
+	groupTag := groupNamespace(networkID)
+	topicName := topicNamePrefix + "/" + groupTag
+	rendezvous := rendezvousPrefix + "/" + groupTag
 	ctx, cancel := context.WithCancel(parent)
 	port := strings.TrimSpace(os.Getenv("P2P_PORT"))
 	if port == "" { port = "4001" }
@@ -106,7 +125,7 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 	h, err := libp2p.New(options...)
 	if err != nil { cancel(); return nil, err }
 
-	n := &Network{host:h, agentID:agentID, states:make(map[string]Status), cancel:cancel}
+	n := &Network{host:h, agentID:agentID, networkID:networkID, states:make(map[string]Status), cancel:cancel}
 	n.states[agentID] = Status{AgentID:agentID, PeerID:h.ID().String(), State:"online", UpdatedAt:time.Now().UTC()}
 
 	kad, err := dht.New(ctx, h, dht.Mode(dht.ModeAuto))
