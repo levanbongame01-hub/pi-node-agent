@@ -18,3 +18,10 @@
 - Lượt CI đầu tiên phát hiện bài test đọc Leader ngay sau thời điểm node tự nhận vai trò leader, trước khi heartbeat AppendEntries kịp truyền thông tin đến follower; Windows test fail ở assertion hội tụ tức thời. Đây là lỗi timing của bài test, chưa phải bằng chứng một node không thể học leader.
 - Sửa bài test để chờ tối đa 10 giây cho cả ba node hội tụ cùng Leader ID trước khi kiểm tra commit/quorum; commit sửa test 2553385437a7d8beadd8c5c757a52969208f8bf2.
 - CI run mới 52996994329 đang queued để xác nhận lại. Không ghi nhận kiểm thử tích hợp là PASS cho đến khi run mới hoàn tất.
+
+## 2026-12-31 — Xác nhận kiểm thử ba Agent và bổ sung kiểm thử khôi phục sau restart
+- CI run 52996994329 hoàn tất SUCCESS cả 4 job: Ubuntu, Windows, Linux Race Detector và Docker image build. Bài test ba Agent hiện xác minh election/leader convergence, commit + replication, giữ quorum với 2/3 voter và mất quyền xác minh khi chỉ còn 1/3.
+- Mở rộng `internal/raftlead/node_integration_test.go`: một follower được dừng, leader commit khi còn 2/3 quorum, sau đó follower khởi động lại bằng chính thư mục dữ liệu Raft cũ; bài test chờ follower khôi phục/catch-up đúng priority order đã commit.
+- Sau khi follower phục hồi, dừng hai follower để xác minh leader còn lại không thể VerifyLeadership khi mất quorum.
+- Thay đổi restart test nằm trong commit `463592e1f556cbe19a50943add167e3a2104de89`; CI run 52998433285 đang queued, chưa có kết quả. Không tuyên bố phục hồi bền vững đã PASS trước khi CI hoàn tất.
+- Giới hạn: đây là restart một Agent trong cluster ba Agent trên loopback với cùng thư mục lưu trữ; chưa kiểm thử toàn cụm restart, mất/khôi phục ổ đĩa, partition thực tế hoặc NAT/Internet.
