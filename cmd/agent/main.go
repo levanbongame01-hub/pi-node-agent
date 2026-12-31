@@ -105,6 +105,9 @@ func main() {
 	port:=strings.TrimSpace(os.Getenv("PORT")); if port=="" { port="8080" }
 	apiAddr:=strings.TrimSpace(os.Getenv("API_LISTEN_ADDR")); if apiAddr=="" { apiAddr="127.0.0.1:"+port }
 	linkageManager:=linkage.NewManager()
+	pairingCode,pairingExpires,pairingErr:=linkageManager.NewPairingCode(time.Now())
+	if pairingErr!=nil { log.Fatalf("create initial pairing code: %v",pairingErr) }
+	log.Printf("LOCAL PAIRING CODE: %s (expires %s; do not share publicly)",pairingCode,pairingExpires.UTC().Format(time.RFC3339))
 	allowedOrigins:=[]string{}
 	for _, origin:=range strings.Split(os.Getenv("WEBAPP_ALLOWED_ORIGINS"),",") { if strings.TrimSpace(origin)!="" { allowedOrigins=append(allowedOrigins,strings.TrimSpace(origin)) } }
 	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins))
