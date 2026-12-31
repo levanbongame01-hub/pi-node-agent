@@ -54,6 +54,20 @@ func TestTwoAgentsExchangeOwnStatusAndRejectIdentitySpoof(t *testing.T) {
 	t.Fatal("agent B did not receive agent A's own status")
 
 received:
+	// Verify the same live-status path in the reverse direction.
+	b.publishState("port-closed")
+	reverseDeadline := time.Now().Add(12*time.Second)
+	for time.Now().Before(reverseDeadline) {
+		for _, s := range a.Snapshot() {
+			if s.AgentID == "agent-b" && s.PeerID == b.PeerID() && s.State == "port-closed" {
+				goto reverseReceived
+			}
+		}
+		time.Sleep(100*time.Millisecond)
+	}
+	t.Fatal("agent A did not receive agent B's own status")
+
+reverseReceived:
 	// A connected peer must not be able to overwrite agent-b with agent-a's PeerID.
 	forged, _ := json.Marshal(Status{
 		AgentID: "agent-b",
