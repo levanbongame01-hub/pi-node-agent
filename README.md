@@ -22,7 +22,7 @@ The WebApp API is intentionally not implemented yet. `/p2p/status` is a local di
 ## Build
 ```sh
 docker build -t pi-node-agent:dev .
-docker run --rm -p 8080:8080 -p 4001:4001 pi-node-agent:dev
+docker run --rm -p 8080:8080 -p 4001:4001/tcp -p 4001:4001/udp -e P2P_PORT=4001 pi-node-agent:dev
 ```
 
 Set `P2P_BOOTSTRAP` to comma-separated reachable libp2p multiaddresses to connect nodes across separate LANs. Without bootstrap addresses, mDNS only discovers peers on the local network.
