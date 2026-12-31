@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,7 @@ import (
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
 
 	"github.com/levanbongame01-hub/pi-node-agent/internal/pinode"
+	"github.com/levanbongame01-hub/pi-node-agent/internal/raftlead"
 )
 
 const (
@@ -69,6 +71,7 @@ type Network struct {
 	mu sync.RWMutex
 	connectionMu sync.Mutex
 	states map[string]Status
+	raftNode *raftlead.Node
 	cancel context.CancelFunc
 }
 
@@ -177,6 +180,24 @@ func StartInGroup(parent context.Context, agentID string, privateKey ed25519.Pri
 		rd := routing.NewRoutingDiscovery(kad)
 		go discoveryutil.Advertise(ctx, rd, rendezvous)
 		go n.discoverDHT(ctx, rd)
+	}
+
+	// Raft is opt-in until the operator provides a durable data directory.
+	// Never fall back to a local deterministic "leader" when Raft is absent.
+	raftDataDir := strings.TrimSpace(os.Getenv("RAFT_DATA_DIR"))
+	raftVoters := strings.TrimSpace(os.Getenv("RAFT_INITIAL_VOTERS"))
+	if raftVoters != "" && raftDataDir == "" {
+		_ = sub; _ = topic.Close(); _ = kad.Close(); _ = h.Close(); cancel()
+		return nil, errors.New("RAFT_DATA_DIR is required when RAFT_INITIAL_VOTERS is configured")
+	}
+	if raftDataDir != "" {
+		node, raftErr := raftlead.Open(ctx, h, agentID, filepath.Join(raftDataDir, groupTag), raftVoters, groupTag)
+		if raftErr != nil {
+			_ = sub; _ = topic.Close(); _ = kad.Close(); _ = h.Close(); cancel()
+			return nil, fmt.Errorf("start durable Raft leadership: %w", raftErr)
+		}
+		n.raftNode = node
+		log.Printf("Raft leadership node started for Agent %s", agentID)
 	}
 	h.Network().Notify(&network.NotifyBundle{ConnectedF: func(_ network.Network, conn network.Conn) {
 		// A simultaneous dial from both sides can create duplicate transports.
@@ -400,30 +421,25 @@ func (n *Network) Snapshot() []Status {
 	return out
 }
 
-// Representative selects the lexicographically smallest AgentID among fresh
-// snapshots only. If no fresh Agent is known, there is no representative.
-// This is a deterministic local choice, not a quorum election; network
-// partitions can temporarily produce different representatives.
+// Representative returns the Agent elected by the durable Raft cluster.
+// Without an active Raft node there is deliberately no representative.
 func (n *Network) Representative() string {
-	states := n.Snapshot()
-	leader := ""
-	for _, s := range states {
-		if s.Freshness != "fresh" {
-			continue
-		}
-		if leader == "" || s.AgentID < leader {
-			leader = s.AgentID
-		}
-	}
+	if n.raftNode == nil { return "" }
+	leader, _ := n.raftNode.Leader()
 	return leader
 }
 
-func (n *Network) IsRepresentative() bool { return n.Representative() == n.agentID }
+// IsRepresentative requires both local Raft leadership and a successful
+// quorum verification. A stale local leader flag alone never grants authority.
+func (n *Network) IsRepresentative() bool {
+	return n.raftNode != nil && n.raftNode.IsLeader() && n.raftNode.VerifyLeadership() == nil
+}
 
 func (n *Network) Close() error {
 	if n.cancel != nil { n.cancel() }
 	if n.sub != nil { n.sub.Cancel() }
 	if n.topic != nil { _ = n.topic.Close() }
+	if n.raftNode != nil { _ = n.raftNode.Close() }
 	if n.dht != nil { _ = n.dht.Close() }
 	if n.host != nil { return n.host.Close() }
 	return nil
