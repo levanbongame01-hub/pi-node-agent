@@ -171,7 +171,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeAPI(w, status, apiResponse{Error: "update rejected"})
 			return
 		}
-		if a.onLinked != nil { a.onLinked(snapshot.NetworkID) }
+		if a.hooks.OnLinked != nil { a.hooks.OnLinked(snapshot.NetworkID) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: nextCredential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
 	case "/api/v1/status", "/api/v1/agents", "/api/v1/network":
 		if r.Method != http.MethodGet {
