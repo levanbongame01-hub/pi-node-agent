@@ -1,6 +1,6 @@
 # Raft leadership and representative design
 
-Status: first implementation slice and a three-Agent libp2p integration test are present on main. The three-Agent election/replication/quorum test passed CI run 52996994329 on Ubuntu, Windows, Linux Race Detector, and Docker. A durable follower-restart extension is now on main and awaits CI run 52998433285. Dynamic membership, backup readiness connections, SWIM integration, WebApp fencing, and partition/full-cluster recovery validation remain incomplete.
+Status: first implementation slice, three-Agent libp2p election/quorum test, and durable follower-restart integration test are present on main. CI run 52996994329 passed 4/4 jobs for election/replication/quorum; CI run 52998433285 passed 4/4 jobs for follower restart and durable-state catch-up. These are loopback integration tests, not production or live-network validation. Network partition/heal, dynamic membership, backup readiness connections, SWIM integration, WebApp fencing, and full-cluster recovery remain incomplete.
 
 ## Decision
 
@@ -77,9 +77,10 @@ The local AgentID is available from the authenticated `/identity` endpoint. The 
 - Automatic backup readiness connection management and primary/backup signaling integration.
 - SWIM failure detection integration.
 - WebApp notification authorization/fencing and stale-term/duplicate-event rejection at the WebApp boundary.
-- Full multi-node tests for two-node quorum loss, three-node majority partitions, simultaneous bootstrap, full-cluster restart, and disk recovery.
+- Three-Agent majority/minority network partition and healing test, including proof that the minority cannot verify leadership/commit and that the cluster converges after connectivity returns.
+- Simultaneous bootstrap, full-cluster restart, disk-loss/recovery, and live NAT/Internet validation.
 - CI run 52996994329 completed successfully with all four jobs passing: Ubuntu cross-platform tests, Windows cross-platform tests, Linux race detector, and Docker image build. This run validates three-Agent election, leader convergence, priority-order replication, quorum with two of three voters, and loss of leadership verification with one of three voters.
-- Commit 463592e1f556cbe19a50943add167e3a2104de89 extends the integration test to restart a follower using its existing durable data directory and verify recovery/catch-up of committed state. CI run 52998433285 is queued; this restart extension is not yet verified.
+- Commit 463592e1f556cbe19a50943add167e3a2104de89 extends the integration test to restart a follower using its existing durable data directory and verify recovery/catch-up of committed state. CI run 52998433285 completed successfully with all four jobs passing: Ubuntu, Windows, Linux race detector, and Docker image build. This confirms a single follower restart and catch-up in a three-Agent loopback test; it does not validate full-cluster restart or disk-loss recovery.
 
 Do not use this first slice as a production-ready cluster until the remaining items and CI tests are complete.
 
