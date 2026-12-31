@@ -1,6 +1,6 @@
 # Cluster membership, recovery, and representative failover
 
-Status: design record for the next implementation stages. The three-Agent Raft election/quorum and follower-restart tests exist. A new three-Agent 2/1 partition-and-healing integration test has been added and is awaiting CI. None of the recovery, dynamic membership, heartbeat roster, backup WebApp lease, or full-cluster recovery behavior described here is production-implemented yet.
+Status: design record for the next implementation stages. The three-Agent Raft election/quorum and follower-restart tests exist. The three-Agent 2/1 partition-and-healing integration test passed CI run 53009830647 (4/4 jobs). None of the recovery, dynamic membership, heartbeat roster, backup WebApp lease, or full-cluster recovery behavior described here is production-implemented yet.
 
 ## Goals
 
