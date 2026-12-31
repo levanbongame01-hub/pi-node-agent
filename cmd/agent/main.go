@@ -167,13 +167,14 @@ func main() {
 		networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
 		if current==nil { _=json.NewEncoder(w).Encode(map[string]any{"linked":false,"agents":[]any{}}); return }
 		snapshot:=current.Snapshot()
+		leader,term,authorized:=current.RaftLeadership()
 		_ = json.NewEncoder(w).Encode(struct {
 			Representative string `json:"representative_agent_id"`
 			RaftTerm uint64 `json:"raft_term"`
 			RaftAuthorizedHere bool `json:"raft_authorized_here"`
 			ConnectedPeers int `json:"connected_peers"`
 			Agents []p2p.Status `json:"agents"`
-		}{current.RaftLeadership()})
+		}{leader,term,authorized,len(snapshot)-1,snapshot})
 	})
 	certFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_CERT_FILE"))
 	keyFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_KEY_FILE"))
