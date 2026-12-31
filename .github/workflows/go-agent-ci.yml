@@ -35,7 +35,7 @@ jobs:
       - name: Resolve modules
         run: go mod tidy
       - name: Format Go sources
-        run: gofmt -w .
+        run: gofmt -w cmd/pi-node-agent/main.go internal/platform/platform.go internal/platform/platform_test.go
       - name: Unit tests
         run: go test ./... -count=1
       - name: Static analysis
