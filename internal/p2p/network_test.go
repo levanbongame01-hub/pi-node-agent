@@ -227,3 +227,19 @@ func TestRepresentativeIsEmptyWhenAllAgentsAreStale(t *testing.T) {
 		t.Fatal("a stale Agent must not identify itself as representative")
 	}
 }
+
+func TestConfiguredRelayPeersRejectsInvalidAddress(t *testing.T) {
+	if err := os.Setenv("P2P_RELAY_MULTIADDRS", "/ip4/127.0.0.1/tcp/not-a-port/p2p/invalid"); err != nil { t.Fatal(err) }
+	defer os.Unsetenv("P2P_RELAY_MULTIADDRS")
+	if _, err := configuredRelayPeers(); err == nil {
+		t.Fatal("expected invalid relay multiaddress to be rejected")
+	}
+}
+
+func TestConfiguredRelayPeersAllowsEmptyConfiguration(t *testing.T) {
+	if err := os.Unsetenv("P2P_RELAY_MULTIADDRS"); err != nil { t.Fatal(err) }
+	peers, err := configuredRelayPeers()
+	if err != nil || len(peers) != 0 {
+		t.Fatalf("expected no relay candidates without configuration, got %d, err=%v", len(peers), err)
+	}
+}
