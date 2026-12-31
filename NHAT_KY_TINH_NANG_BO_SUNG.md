@@ -93,3 +93,10 @@
 - Mỗi cặp vẫn truyền và nhận dữ liệu đồng thời trên kết nối duy nhất còn lại.
 - Quy tắc chống trùng áp dụng cho mọi Agent, không phân biệt đại diện chính, dự bị hay thành viên.
 - Giới hạn tổng thể vẫn là tối đa 8 incoming và 8 outgoing; phân bổ slot dự phòng 3+3 cho đại diện chính/dự bị sẽ triển khai cùng cơ chế vai trò sau khi có bầu chọn an toàn.
+
+
+## 2026-12-31 — Chọn kết nối trùng theo quy tắc đối xứng
+- Hai đầu của cùng cặp Agent ưu tiên cùng một kết nối vật lý: PeerID nhỏ ưu tiên outbound, PeerID lớn ưu tiên inbound.
+- Nếu nhiều kết nối cùng hướng ưu tiên, chọn theo khóa cặp multiaddress đã chuẩn hóa (sắp xếp local/remote), không dùng connection ID chỉ có ý nghĩa cục bộ.
+- Bài kiểm thử dial đồng thời chấp nhận hành vi libp2p từ chối TLS handshake đua nhau, sau đó bảo đảm một kết nối hợp lệ tồn tại và kiểm tra mỗi đầu chỉ giữ đúng một kết nối.
+- Chờ CI xác nhận cuối cùng trước khi coi hạng mục này đạt.
