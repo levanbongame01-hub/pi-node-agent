@@ -74,3 +74,8 @@
 - Watch ID chỉ dùng tạo namespace signaling/khám phá P2P.
 - Bản tin Agent-Agent được ký Ed25519 bằng khóa riêng của Agent; public key publisher được lấy từ danh tính libp2p đã xác thực.
 - FCM Token không tham gia xác thực, namespace, discovery hoặc khởi động lại P2P; token chỉ dành cho luồng push notification trực tiếp đến WebApp.
+
+## 2026-12-31 — Sửa lỗi chữ ký hàm khởi tạo P2P
+- CI phát hiện `StartInGroup` trả về `(*Network, error)` ở các nhánh xử lý nhưng chữ ký hàm chưa khai báo kiểu trả về.
+- Cập nhật chữ ký hàm thành `(*Network, error)` để khớp với luồng khởi tạo và xử lý lỗi hiện có.
+- Chờ CI chạy lại để xác nhận test, vet, build và Docker build.
