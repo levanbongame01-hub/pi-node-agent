@@ -74,7 +74,7 @@ The local AgentID is available from the authenticated `/identity` endpoint. The 
 ### Not yet implemented or verified
 
 - Dynamic voter admission/removal and joint-consensus membership changes. This first slice intentionally rejects a persisted voter configuration that differs from the configured allowlist.
-- Committed priority-order update API and automatic primary/backup candidate reporting.
+- Automatic backup readiness connection management and primary/backup signaling integration.
 - SWIM failure detection integration.
 - WebApp notification authorization/fencing and stale-term/duplicate-event rejection at the WebApp boundary.
 - Full multi-node tests for two-node quorum loss, three-node majority partitions, simultaneous bootstrap, full-cluster restart, and disk recovery.
