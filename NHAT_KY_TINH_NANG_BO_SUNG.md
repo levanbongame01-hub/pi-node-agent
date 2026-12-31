@@ -11,3 +11,5 @@
 - Xác minh đúng một leader được bầu, ba node cùng nhận diện leader và priority order commit được replicate.
 - Xác minh còn 2/3 voter vẫn commit được; còn 1/3 voter không được giữ quyền VerifyLeadership.
 - Kiểm thử đang chờ CI run 52996760471; Race detector đã PASS, Ubuntu/Windows/Docker còn chạy. Chưa đánh dấu kiểm thử tích hợp đạt trước khi CI hoàn tất.
+
+- Lượt CI đầu tiên phát hiện assertion kiểm tra leader quá sớm, ngay sau self-election và trước khi follower nhận heartbeat; đã đổi sang chờ trạng thái leader hội tụ trong thời hạn 10 giây. CI xác nhận lại đang chờ trong run 52996994329.
