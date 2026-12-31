@@ -5,7 +5,7 @@ import (
  "crypto/rand"
  "crypto/sha256"
  "crypto/subtle"
- "encoding/binary"
+ "math/big"
  "encoding/hex"
  "errors"
  "fmt"
