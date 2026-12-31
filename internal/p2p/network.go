@@ -59,7 +59,8 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
 	if err != nil { return nil, err }
 	ctx, cancel := context.WithCancel(parent)
-	port := strings.TrimSpace(os.Getenv("P2P_PORT"))\n\tif port == "" { port = "4001" }\n\th, err := libp2p.New(libp2p.Identity(key), libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/"+port, "/ip4/0.0.0.0/udp/"+port+"/quic-v1"))
+	port := strings.TrimSpace(os.Getenv("P2P_PORT"))
+	if port == "" { port = "4001" }\n\th, err := libp2p.New(libp2p.Identity(key), libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/"+port, "/ip4/0.0.0.0/udp/"+port+"/quic-v1"))
 	if err != nil { cancel(); return nil, err }
 
 	n := &Network{host:h, agentID:agentID, states:make(map[string]Status), cancel:cancel}
