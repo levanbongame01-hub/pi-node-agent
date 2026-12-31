@@ -116,7 +116,7 @@ func groupNamespace(networkID string) string {
 
 // StartInGroup starts discovery and status gossip only inside the supplied
 // Watch-ID-derived NetworkID namespace. No global status topic is joined.
-func StartInGroup(parent context.Context, agentID string, privateKey ed25519.PrivateKey, networkID string) {
+func StartInGroup(parent context.Context, agentID string, privateKey ed25519.PrivateKey, networkID string) (*Network, error) {
 	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
 	if err != nil { return nil, err }
 	networkID = strings.TrimSpace(networkID)
