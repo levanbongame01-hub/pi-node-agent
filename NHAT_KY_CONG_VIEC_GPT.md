@@ -145,3 +145,8 @@
 - GET /api/v1/network và /p2p/status hiển thị leader, backup candidate, priority order, term và trạng thái quorum cục bộ.
 - Bổ sung test API xác thực credential và kiểm tra priority order đi qua hook commit.
 - CI cho lượt code này đang được chạy; chưa ghi nhận pass cho Ubuntu, Windows, race detector hoặc Docker. Dynamic membership, signaling readiness, slot dự phòng 3+3 và WebApp notification fencing vẫn chưa hoàn tất.
+
+## 2026-12-31 — Kết quả CI sau khi sửa BootstrapCluster
+- CI run 52994934304 trên commit code 799a6a5: Ubuntu go test, go vet, go build đều PASS; Linux go test -race PASS; Docker image build PASS.
+- Windows job đã qua bước cài Go, gofmt và go mod tidy; bước go test vẫn đang chạy khi cập nhật nhật ký. Chưa đánh dấu toàn bộ ma trận CI hoàn tất.
+- Lỗi đầu tiên do hiểu nhầm BootstrapCluster trả Future đã được sửa: hàm trả error trực tiếp. Lỗi thiếu import context trong test API cũng đã được sửa trước lượt CI này.
