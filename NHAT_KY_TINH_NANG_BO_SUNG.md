@@ -68,3 +68,9 @@
 - Rate limiter có trần bộ nhớ; pair/update được tuần tự hóa để tránh race khi đổi khóa nhóm.
 - Không còn hàm thay linkage không xác thực được export ra khỏi package.
 - HTTPS tối thiểu TLS 1.2; HTTP chỉ loopback, wildcard/plaintext bị chặn.
+
+
+## 2026-12-31 — Phân tách signaling Watch ID và thông báo FCM
+- Watch ID chỉ dùng tạo namespace signaling/khám phá P2P.
+- Bản tin Agent-Agent được ký Ed25519 bằng khóa riêng của Agent; public key publisher được lấy từ danh tính libp2p đã xác thực.
+- FCM Token không tham gia xác thực, namespace, discovery hoặc khởi động lại P2P; token chỉ dành cho luồng push notification trực tiếp đến WebApp.
