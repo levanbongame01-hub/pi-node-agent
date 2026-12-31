@@ -65,13 +65,44 @@ type Network struct {
 	cancel context.CancelFunc
 }
 
+
+// configuredRelayPeers loads operator-managed public Circuit Relay v2 peers.
+// Each entry must be a complete libp2p multiaddress ending in /p2p/<peer-id>.
+func configuredRelayPeers() ([]peer.AddrInfo, error) {
+	raw := strings.TrimSpace(os.Getenv("P2P_RELAY_MULTIADDRS"))
+	if raw == "" { return nil, nil }
+	var peers []peer.AddrInfo
+	seen := make(map[peer.ID]struct{})
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" { continue }
+		info, err := peer.AddrInfoFromString(item)
+		if err != nil { return nil, fmt.Errorf("invalid P2P_RELAY_MULTIADDRS entry: %w", err) }
+		if _, ok := seen[info.ID]; ok { continue }
+		seen[info.ID] = struct{}{}
+		peers = append(peers, *info)
+	}
+	if len(peers) == 0 { return nil, errors.New("P2P_RELAY_MULTIADDRS contains no usable relay peers") }
+	return peers, nil
+}
+
 func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey) (*Network, error) {
 	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
 	if err != nil { return nil, err }
 	ctx, cancel := context.WithCancel(parent)
 	port := strings.TrimSpace(os.Getenv("P2P_PORT"))
 	if port == "" { port = "4001" }
-	h, err := libp2p.New(libp2p.Identity(key), libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/"+port, "/ip4/0.0.0.0/udp/"+port+"/quic-v1"))
+	relayPeers, err := configuredRelayPeers()
+	if err != nil { cancel(); return nil, err }
+	options := []libp2p.Option{
+		libp2p.Identity(key),
+		libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/"+port, "/ip4/0.0.0.0/udp/"+port+"/quic-v1"),
+		libp2p.EnableHolePunching(),
+	}
+	if len(relayPeers) > 0 {
+		options = append(options, libp2p.EnableAutoRelayWithStaticRelays(relayPeers))
+	}
+	h, err := libp2p.New(options...)
 	if err != nil { cancel(); return nil, err }
 
 	n := &Network{host:h, agentID:agentID, states:make(map[string]Status), cancel:cancel}
