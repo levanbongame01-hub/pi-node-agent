@@ -53,3 +53,9 @@
 - API WebApp đọc trạng thái Agent cục bộ, danh sách Agent phân trang và metadata mạng; yêu cầu credential hợp lệ.
 - Mỗi trang và mỗi response API tối đa 16 KiB; danh sách Agent trả tối đa 32 phần tử/trang.
 - Mã ghép nối được hiển thị trong Docker logs cục bộ; endpoint tạo lại mã bị giới hạn loopback để thiết bị khác trong LAN không thể tự chiếm quyền tạo mã.
+
+## 2026-12-31 — HMAC xác thực trạng thái P2P theo nhóm Watch ID
+- Dùng khóa HMAC-SHA-256 dẫn xuất cục bộ từ NetworkID + FCM Token để xác thực mọi bản tin trạng thái.
+- Không gửi FCM Token gốc qua P2P; Agent sai token dù biết namespace cũng không thể tạo bản tin được chấp nhận.
+- Token rotation làm đổi khóa nhóm; cần WebApp cập nhật cùng token tới toàn bộ Agent trong nhóm.
+- Kiểm thử từ chối MAC sai và xác nhận payload không chứa FCM Token.
