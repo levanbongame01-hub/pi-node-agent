@@ -198,6 +198,7 @@ func (n *Node) PriorityOrder() []string { if n==nil{return nil};return n.fsm.Sta
 func (n *Node) BackupCandidate() string {
 	if n==nil || n.raft==nil { return "" }
 	_,leaderID:=n.raft.LeaderWithID()
+	if leaderID=="" { return "" }
 	future:=n.raft.GetConfiguration()
 	if err:=future.Error();err!=nil { return "" }
 	voters:=make(map[string]struct{})
