@@ -312,7 +312,7 @@ func (n *Network) publishLocalState() {
 
 func (n *Network) publishState(state string) {
 	s := Status{AgentID:n.agentID, PeerID:n.host.ID().String(), State:state, UpdatedAt:time.Now().UTC()}
-	b, err := encodeStatus(s)
+	b, err := encodeStatus(s, n.groupAuthKey[:])
 	if err != nil { log.Printf("p2p status not published: %v", err); return }
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
