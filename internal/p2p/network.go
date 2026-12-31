@@ -444,6 +444,21 @@ func (n *Network) RaftLeadership() (leader string, term uint64, authorized bool)
 	return leader, term, authorized
 }
 
+func (n *Network) BackupRepresentative() string {
+	if n.raftNode == nil { return "" }
+	return n.raftNode.BackupCandidate()
+}
+
+func (n *Network) RaftPriorityOrder() []string {
+	if n.raftNode == nil { return nil }
+	return n.raftNode.PriorityOrder()
+}
+
+func (n *Network) SetRaftPriorityOrder(ctx context.Context, ids []string) error {
+	if n.raftNode == nil { return errors.New("Raft is not configured") }
+	return n.raftNode.SetPriorityOrder(ctx, ids)
+}
+
 func (n *Network) Close() error {
 	if n.cancel != nil { n.cancel() }
 	if n.sub != nil { n.sub.Cancel() }
