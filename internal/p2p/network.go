@@ -130,6 +130,12 @@ func (n *Network) receive(ctx context.Context) {
 		if s.UpdatedAt.After(time.Now().Add(2*time.Minute)) || time.Since(s.UpdatedAt) > 2*time.Minute { continue }
 		n.mu.Lock()
 		old, ok := n.states[s.AgentID]
+		// One AgentID must remain bound to the same authenticated libp2p PeerID.
+		// Reject attempts to replace an existing Agent identity with another peer.
+		if ok && old.PeerID != s.PeerID {
+			n.mu.Unlock()
+			continue
+		}
 		if !ok || s.UpdatedAt.After(old.UpdatedAt) { n.states[s.AgentID] = s }
 		n.mu.Unlock()
 	}
