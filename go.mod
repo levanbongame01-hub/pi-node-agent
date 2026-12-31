@@ -7,7 +7,6 @@ require (
 	github.com/libp2p/go-libp2p-kad-dht v0.28.2
 	github.com/libp2p/go-libp2p-pubsub v0.13.1
 )
-++ tidy/go.mod
 
 require (
 	github.com/benbjohnson/clock v1.3.5 // indirect
