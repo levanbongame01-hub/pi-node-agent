@@ -1,9 +1,9 @@
 package p2p
 
-import (\n\t"crypto/ed25519"
+import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
-	"errors"
 	"log"
 	"os"
 	"strings"
@@ -18,6 +18,7 @@ import (\n\t"crypto/ed25519"
 	"github.com/libp2p/go-libp2p/p2p/discovery/mdns"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
+	discoveryutil "github.com/libp2p/go-libp2p/p2p/discovery"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
 )
 
@@ -40,11 +41,12 @@ func (n *discoveryNotifee) HandlePeerFound(info peer.AddrInfo) {
 	if info.ID == n.h.ID() { return }
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	if err := n.h.Connect(ctx, info); err != nil { log.Printf("p2p discovery connect: %v", err) }
+	if err := n.h.Connect(ctx, info); err != nil { log.Printf("p2p mDNS connect: %v", err) }
 }
 
 type Network struct {
 	host host.Host
+	dht *dht.IpfsDHT
 	topic *pubsub.Topic
 	sub *pubsub.Subscription
 	agentID string
@@ -65,6 +67,7 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 
 	kad, err := dht.New(ctx, h, dht.Mode(dht.ModeAuto))
 	if err != nil { h.Close(); cancel(); return nil, err }
+	n.dht = kad
 	if err = kad.Bootstrap(ctx); err != nil { log.Printf("p2p DHT bootstrap: %v", err) }
 
 	ps, err := pubsub.NewGossipSub(ctx, h)
@@ -78,7 +81,6 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 	mdnsService := mdns.NewMdnsService(h, rendezvous, &discoveryNotifee{h:h})
 	if err := mdnsService.Start(); err != nil { log.Printf("p2p mDNS unavailable: %v", err) }
 
-	// Optional bootstrap multiaddresses allow discovery beyond the local network.
 	if raw := strings.TrimSpace(os.Getenv("P2P_BOOTSTRAP")); raw != "" {
 		for _, addr := range strings.Split(raw, ",") {
 			info, e := peer.AddrInfoFromString(strings.TrimSpace(addr))
@@ -90,11 +92,30 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 		}
 	}
 
+	rd := routing.NewRoutingDiscovery(kad)
+	go discoveryutil.Advertise(ctx, rd, rendezvous)
+	go n.discoverDHT(ctx, rd)
 	go n.receive(ctx)
 	go n.maintain(ctx)
 	go n.publishLoop(ctx)
-	_ = kad
 	return n, nil
+}
+
+func (n *Network) discoverDHT(ctx context.Context, rd *routing.RoutingDiscovery) {
+	for {
+		peers, err := discoveryutil.FindPeers(ctx, rd, rendezvous)
+		if err == nil {
+			for info := range peers {
+				if info.ID == n.host.ID() { continue }
+				if len(n.host.Network().ConnsToPeer(info.ID)) > 0 { continue }
+				c, cancel := context.WithTimeout(ctx, 8*time.Second)
+				err := n.host.Connect(c, info)
+				cancel()
+				if err != nil { log.Printf("p2p DHT peer connect: %v", err) }
+			}
+		}
+		select { case <-ctx.Done(): return; case <-time.After(20*time.Second): }
+	}
 }
 
 func (n *Network) receive(ctx context.Context) {
@@ -103,7 +124,6 @@ func (n *Network) receive(ctx context.Context) {
 		if err != nil { return }
 		var s Status
 		if err := json.Unmarshal(msg.Data, &s); err != nil || s.AgentID == "" || s.PeerID == "" { continue }
-		// Bind the advertised PeerID to the authenticated libp2p sender.
 		if msg.ReceivedFrom.String() != s.PeerID { continue }
 		if s.UpdatedAt.After(time.Now().Add(2*time.Minute)) || time.Since(s.UpdatedAt) > 2*time.Minute { continue }
 		n.mu.Lock()
@@ -114,7 +134,8 @@ func (n *Network) receive(ctx context.Context) {
 }
 
 func (n *Network) publishLoop(ctx context.Context) {
-	t := time.NewTicker(15*time.Second); defer t.Stop()
+	t := time.NewTicker(15*time.Second)
+	defer t.Stop()
 	for {
 		n.publishState("online")
 		select { case <-ctx.Done(): return; case <-t.C: }
@@ -123,18 +144,20 @@ func (n *Network) publishLoop(ctx context.Context) {
 
 func (n *Network) publishState(state string) {
 	s := Status{AgentID:n.agentID, PeerID:n.host.ID().String(), State:state, UpdatedAt:time.Now().UTC()}
-	b, err := json.Marshal(s); if err != nil { return }
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second); defer cancel()
+	b, err := json.Marshal(s)
+	if err != nil { return }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
 	if err := n.topic.Publish(ctx, b); err != nil { log.Printf("p2p publish status: %v", err) }
 }
 
 func (n *Network) maintain(ctx context.Context) {
-	t := time.NewTicker(10*time.Second); defer t.Stop()
+	t := time.NewTicker(10*time.Second)
+	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done(): return
-		case <-t.C:
-			n.enforceConnectionCaps()
+		case <-t.C: n.enforceConnectionCaps()
 		}
 	}
 }
@@ -145,14 +168,18 @@ func (n *Network) enforceConnectionCaps() {
 		if c.Stat().Direction == network.DirInbound { inbound = append(inbound,c) } else if c.Stat().Direction == network.DirOutbound { outbound = append(outbound,c) }
 	}
 	closeExcess := func(conns []network.Conn, limit int) {
+		if len(conns) <= limit { return }
 		for _, c := range conns[limit:] { _ = c.Close() }
 	}
 	closeExcess(inbound, maxInbound)
 	closeExcess(outbound, maxOutbound)
 }
 
-func (n *Network) PeerID() string { return n.host.ID().String() }\n\nfunc (n *Network) Snapshot() []Status {
-	n.mu.RLock(); defer n.mu.RUnlock()
+func (n *Network) PeerID() string { return n.host.ID().String() }
+
+func (n *Network) Snapshot() []Status {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
 	out := make([]Status,0,len(n.states))
 	now := time.Now()
 	for _, s := range n.states {
@@ -161,10 +188,8 @@ func (n *Network) PeerID() string { return n.host.ID().String() }\n\nfunc (n *Ne
 	return out
 }
 
-// Representative returns the lexicographically smallest live AgentID in the
-// locally observed membership view. It is a deterministic local choice, not
-// a quorum election; deployments needing partition-safe leadership need a
-// membership/consensus protocol.
+// This deterministic local choice is not a quorum election. Network partitions
+// can temporarily produce different representatives in different partitions.
 func (n *Network) Representative() string {
 	states := n.Snapshot()
 	if len(states)==0 { return n.agentID }
@@ -179,6 +204,7 @@ func (n *Network) Close() error {
 	if n.cancel != nil { n.cancel() }
 	if n.sub != nil { n.sub.Cancel() }
 	if n.topic != nil { _ = n.topic.Close() }
+	if n.dht != nil { _ = n.dht.Close() }
 	if n.host != nil { return n.host.Close() }
-	return errors.New("p2p network not initialized")
+	return nil
 }
