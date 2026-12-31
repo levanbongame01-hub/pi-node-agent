@@ -68,3 +68,9 @@
 - FCM Token gốc không được đưa vào thông điệp, topic, rendezvous, API status hoặc log; Network chỉ giữ khóa dẫn xuất trong RAM.
 - Bổ sung kiểm thử xác thực cùng token, từ chối token khác và kiểm tra không lộ token trong payload.
 - Khi FCM Token thay đổi, khóa nhóm cũng thay đổi; WebApp sau này phải cập nhật đồng bộ token tới tất cả Agent cùng Watch ID để các Agent hội tụ lại.
+
+## 2026-12-31 — Khóa các endpoint chẩn đoán cũ và xử lý xoay khóa nhóm
+- Bảo vệ /identity và /p2p/status bằng Bearer credential; chỉ /healthz còn công khai và chỉ trả trạng thái tiến trình tổng quát.
+- Theo dõi fingerprint nội bộ của FCM Token để khi token thay đổi, Agent đóng P2P group cũ và mở lại group với khóa HMAC mới, kể cả khi Watch ID không đổi.
+- Nếu khởi động P2P group lỗi tạm thời, Agent thử lại định kỳ bằng token hiện hành trong linkage manager; không lưu token riêng vào log hoặc trạng thái công khai.
+- README được cập nhật. CI đang chạy xác nhận thay đổi cuối cùng.
