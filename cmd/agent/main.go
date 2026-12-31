@@ -120,7 +120,28 @@ func main() {
 	log.Printf("LOCAL PAIRING CODE: %s (expires %s; do not share publicly)",pairingCode,pairingExpires.UTC().Format(time.RFC3339))
 	allowedOrigins:=[]string{}
 	for _, origin:=range strings.Split(os.Getenv("WEBAPP_ALLOWED_ORIGINS"),",") { if strings.TrimSpace(origin)!="" { allowedOrigins=append(allowedOrigins,strings.TrimSpace(origin)) } }
-	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins,activateGroup))
+	apiHooks:=linkage.APIHooks{
+		OnLinked:activateGroup,
+		Status:func() any {
+			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
+			if current==nil { return map[string]any{"linked":false} }
+			for _, status:=range current.Snapshot() { if status.AgentID==id.AgentID { return status } }
+			return nil
+		},
+		Agents:func() []any {
+			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
+			out:=[]any{}
+			if current!=nil { for _, status:=range current.Snapshot() { out=append(out,status) } }
+			return out
+		},
+		Network:func() any {
+			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
+			if current==nil { return map[string]any{"linked":false,"connected_peers":0} }
+			snapshot:=current.Snapshot()
+			return map[string]any{"linked":true,"peer_id":current.PeerID(),"connected_peers":len(snapshot)-1,"representative_agent_id":current.Representative(),"is_representative":current.IsRepresentative()}
+		},
+	}
+	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins,apiHooks))
 	http.HandleFunc("/healthz",func(w http.ResponseWriter,r *http.Request) { w.Header().Set("Content-Type","application/json"); _,_=w.Write([]byte(`{"status":"ok"}`)) })
 	http.HandleFunc("/identity",func(w http.ResponseWriter,r *http.Request) {
 		if r.Method!=http.MethodGet { http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
