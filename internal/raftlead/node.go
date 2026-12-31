@@ -191,8 +191,41 @@ func (n *Node) VerifyLeadership() error {
 	return n.raft.VerifyLeader().Error()
 }
 func (n *Node) PriorityOrder() []string { if n==nil{return nil};return n.fsm.State().PriorityOrder }
+
+// BackupCandidate returns the first voter in the committed priority order
+// other than the current leader. It does not grant leadership or notification
+// authority to that Agent.
+func (n *Node) BackupCandidate() string {
+	if n==nil || n.raft==nil { return "" }
+	_,leaderID:=n.raft.LeaderWithID()
+	future:=n.raft.GetConfiguration()
+	if err:=future.Error();err!=nil { return "" }
+	voters:=make(map[string]struct{})
+	for _,server:=range future.Configuration().Servers {
+		if server.Suffrage==raft.Voter { voters[string(server.ID)]=struct{}{} }
+	}
+	for _,id:=range n.PriorityOrder() {
+		if id==string(leaderID) { continue }
+		if _,ok:=voters[id];ok { return id }
+	}
+	return ""
+}
+
 func (n *Node) SetPriorityOrder(_ context.Context,ids []string) error {
 	if err:=n.VerifyLeadership();err!=nil{return err}
+	future:=n.raft.GetConfiguration()
+	if err:=future.Error();err!=nil{return err}
+	voters:=make(map[string]struct{})
+	for _,server:=range future.Configuration().Servers {
+		if server.Suffrage==raft.Voter { voters[string(server.ID)]=struct{}{} }
+	}
+	if len(ids)!=len(voters) { return errors.New("priority order must contain every committed voter exactly once") }
+	seen:=make(map[string]struct{},len(ids))
+	for _,id:=range ids {
+		if _,ok:=voters[id];!ok { return fmt.Errorf("priority order contains non-voter %q",id) }
+		if _,ok:=seen[id];ok { return fmt.Errorf("priority order contains duplicate Agent ID %q",id) }
+		seen[id]=struct{}{}
+	}
 	payload,err:=json.Marshal(command{Type:"priority_order",PriorityOrder:ids});if err!=nil{return err}
 	return n.raft.Apply(payload,5*time.Second).Error()
 }
