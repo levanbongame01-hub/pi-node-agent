@@ -93,3 +93,11 @@
 - CI phát hiện `StartInGroup` trả về `(*Network, error)` ở các nhánh xử lý nhưng chữ ký hàm chưa khai báo kiểu trả về.
 - Cập nhật chữ ký hàm thành `(*Network, error)` để khớp với luồng khởi tạo và xử lý lỗi hiện có.
 - Chờ CI chạy lại để xác nhận test, vet, build và Docker build.
+
+## 2026-12-31 — Mở rộng kiểm thử tự động trước khi chạy môi trường thật
+- Mở rộng GitHub Actions: kiểm thử, vet và build trên Ubuntu + Windows; bổ sung `go test -race ./...` trên Linux; Docker image build chạy thành job riêng.
+- Chuẩn hóa `go.mod` và bổ sung `go.sum` để khóa phiên bản/checksum dependency, tránh các job độc lập tự giải quyết dependency khác nhau.
+- Bổ sung test giới hạn tối đa 8 kết nối inbound và 8 outbound; kiểm tra bản tin trạng thái bị sửa nội dung sẽ không vượt qua xác minh chữ ký Ed25519.
+- Bổ sung test API cho Private Network Access preflight, rate limit và reset cửa sổ, từ chối ghép nối từ IP Internet công cộng, JSON có trường lạ hoặc dữ liệu nối thêm.
+- Thêm `.gitattributes` ép LF để Git checkout trên Windows không làm sai khác nội dung `go.mod`/`go.sum` khi chạy kiểm tra tidy.
+- Kết quả Linux ở lượt CI mở rộng: test, race detector, vet, build và Docker build đã qua; Windows đang được xác nhận ở lượt chạy mới sau khi chuẩn hóa LF.
