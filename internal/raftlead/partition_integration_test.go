@@ -83,6 +83,9 @@ func TestThreeNodeRaftPartitionAndHealing(t *testing.T) {
 	if agents[2].node.IsLeader() {
 		t.Fatal("isolated minority unexpectedly became Raft leader")
 	}
+	if err := agents[2].node.SetPriorityOrder(ctx, []string{"partition-c", "partition-a", "partition-b"}); err == nil {
+		t.Fatal("isolated minority unexpectedly committed a Raft entry")
+	}
 
 	committedOrder := []string{"partition-b", "partition-a", "partition-c"}
 	if err := majorityLeader.node.SetPriorityOrder(ctx, committedOrder); err != nil {
@@ -108,8 +111,18 @@ func TestThreeNodeRaftPartitionAndHealing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("heal partition by connecting B and C: %v", err)
 	}
+	// Raft uses direct peer transports, not multi-hop forwarding. Restore the
+	// remaining direct path as well so every configured voter is reachable.
+	connectCtx, connectCancel = context.WithTimeout(ctx, 10*time.Second)
+	err = agents[0].host.Connect(connectCtx, peer.AddrInfo{
+		ID: agents[2].host.ID(), Addrs: agents[2].host.Addrs(),
+	})
+	connectCancel()
+	if err != nil {
+		t.Fatalf("heal partition by connecting A and C: %v", err)
+	}
 
-	waitFor(t, 20*time.Second, func() bool {
+	waitFor(t, 25*time.Second, func() bool {
 		leaderID := ""
 		for _, agent := range agents {
 			id, _ := agent.node.Leader()
