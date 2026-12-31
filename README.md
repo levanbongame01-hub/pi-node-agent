@@ -20,7 +20,10 @@
 The representative is currently selected deterministically as the lexicographically smallest AgentID in each Agent's locally observed live view. This is a first implementation, **not a partition-safe consensus election**: during a network partition, two partitions may temporarily select different representatives. A membership/quorum protocol is required before using this role for security-critical or exclusive actions.
 
 ## WebApp
-The WebApp API is intentionally not implemented yet. `/p2p/status` is a local diagnostic endpoint only. The agreed 16 KiB per-message ceiling must also be applied to the future Agent-representative ↔ WebApp transport when that transport is implemented; this repository currently has no such WebApp channel to enforce or test it.
+The Agent-side linkage and read API is implemented under /api/v1. Pairing, credential rotation, and status/agents/network reads are protected as documented below. /p2p/status remains a local diagnostic endpoint.
+- The API is a direct HTTPS endpoint; it is not yet tunneled through the public relay infrastructure. The current libp2p relay/hole-punching support is for Agent-to-Agent P2P only.
+- A browser-trusted TLS certificate and phone-side Private Network Access compatibility are required for initial LAN pairing. These have not yet been validated end-to-end on a real phone/browser.
+- The WebApp-side implementation and remote WebApp ↔ Agent relay transport are still pending. Do not assume the phone can reach an Agent behind arbitrary NAT through the existing P2P relay alone.
 
 ## Build
 ```sh
