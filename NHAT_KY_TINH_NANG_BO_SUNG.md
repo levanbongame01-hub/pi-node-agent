@@ -100,3 +100,12 @@
 - Nếu nhiều kết nối cùng hướng ưu tiên, chọn theo khóa cặp multiaddress đã chuẩn hóa (sắp xếp local/remote), không dùng connection ID chỉ có ý nghĩa cục bộ.
 - Bài kiểm thử thiết lập một kết nối hợp lệ, gọi Connect đồng thời từ hai phía và xác nhận mỗi đầu chỉ giữ đúng một kết nối vật lý.
 - Chờ CI xác nhận cuối cùng trước khi coi hạng mục này đạt.
+
+## 2026-12-31 — Chốt hợp đồng thiết kế Raft cho quyền đại diện
+- Ghi rõ quyết định dùng thư viện Raft đã được duy trì, không tự viết thuật toán đồng thuận; không sử dụng Witness.
+- Raft leader là đại diện duy nhất có quyền gửi thông báo thành viên lên WebApp; Agent dự bị chỉ là ứng viên ưu tiên tiếp theo, không có quyền tự phát thông báo khi chưa được Raft bầu.
+- Quorum tính trên voter configuration đã commit: floor(N/2)+1. Cụm 2 Agent cần đủ cả 2 phiếu; khi một Agent sập hoặc mạng bị phân vùng, Agent còn lại không tự tiếp quản. Đây là lựa chọn ưu tiên an toàn đã được người dùng chấp thuận.
+- SWIM chỉ phát hiện/nghi ngờ mất kết nối, không tự loại voter hoặc thay đổi mẫu số quorum.
+- Yêu cầu lưu bền vững term, vote, log, membership configuration và snapshot; phục hồi toàn cụm phải dựa trên quorum và trạng thái đã lưu.
+- WebApp priority order chỉ là thứ tự ưu tiên ứng viên, phải được commit qua Raft; không phải quyền cấp vai trò.
+- Tạo docs/RAFT_LEADERSHIP_DESIGN.md làm hợp đồng triển khai. Đây là tài liệu thiết kế, chưa phải mã Raft tích hợp; các bước thư viện, transport libp2p, FSM, persistence và kiểm thử vẫn đang chờ triển khai.
