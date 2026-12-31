@@ -198,34 +198,20 @@ func TestSnapshotRetainsLastKnownStatusAndMarksItStale(t *testing.T) {
 	}
 }
 
-func TestRepresentativeIgnoresStaleAgents(t *testing.T) {
+func TestRepresentativeRequiresRaft(t *testing.T) {
 	now := time.Now().UTC()
 	n := &Network{
-		agentID: "agent-stale",
+		agentID: "agent-a",
 		states: map[string]Status{
-			"agent-stale": {AgentID: "agent-stale", PeerID: "peer-stale", UpdatedAt: now.Add(-statusFreshnessWindow - time.Second)},
-			"agent-z":     {AgentID: "agent-z", PeerID: "peer-z", UpdatedAt: now},
-			"agent-b":     {AgentID: "agent-b", PeerID: "peer-b", UpdatedAt: now},
-		},
-	}
-	if got := n.Representative(); got != "agent-b" {
-		t.Fatalf("expected the smallest fresh AgentID to be representative, got %q", got)
-	}
-}
-
-func TestRepresentativeIsEmptyWhenAllAgentsAreStale(t *testing.T) {
-	old := time.Now().UTC().Add(-statusFreshnessWindow - time.Second)
-	n := &Network{
-		agentID: "agent-stale",
-		states: map[string]Status{
-			"agent-stale": {AgentID: "agent-stale", PeerID: "peer-stale", UpdatedAt: old},
+			"agent-a": {AgentID: "agent-a", PeerID: "peer-a", UpdatedAt: now},
+			"agent-b": {AgentID: "agent-b", PeerID: "peer-b", UpdatedAt: now},
 		},
 	}
 	if got := n.Representative(); got != "" {
-		t.Fatalf("expected no representative when all known Agents are stale, got %q", got)
+		t.Fatalf("without a Raft node no Agent may claim representative authority, got %q", got)
 	}
 	if n.IsRepresentative() {
-		t.Fatal("a stale Agent must not identify itself as representative")
+		t.Fatal("a fresh local snapshot must not grant representative authority")
 	}
 }
 
