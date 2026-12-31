@@ -121,13 +121,18 @@ func TestThreeNodeRaftElectionCommitAndQuorumLoss(t *testing.T) {
 		return leaders == 1
 	}, "three-node cluster did not elect exactly one leader")
 
-	// Confirm all members agree on the same elected leader.
-	for _, agent := range agents {
-		leaderID, _ := agent.node.Leader()
-		if leaderID != leader.id {
-			t.Fatalf("%s reports leader %q; expected %q", agent.id, leaderID, leader.id)
+	// Followers learn the elected leader through the first AppendEntries
+	// heartbeat; do not assert this at the exact instant the leader self-elects.
+	electedLeaderID := leader.id
+	waitFor(t, 10*time.Second, func() bool {
+		for _, agent := range agents {
+			leaderID, _ := agent.node.Leader()
+			if leaderID != electedLeaderID {
+				return false
+			}
 		}
-	}
+		return true
+	}, "all three nodes did not converge on the same elected leader")
 
 	order := []string{"agent-c", "agent-b", "agent-a"}
 	if err := leader.node.SetPriorityOrder(ctx, order); err != nil {
