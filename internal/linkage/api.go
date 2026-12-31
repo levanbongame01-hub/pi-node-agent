@@ -195,10 +195,10 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/api/v1/agents":
 			all := []any{}
 			if a.hooks.Agents != nil { all = a.hooks.Agents() }
-			offset, err1 := strconv.Atoi(r.URL.Query().Get("offset"))
-			limit, err2 := strconv.Atoi(r.URL.Query().Get("limit"))
-			if r.URL.Query().Get("offset") == "" { offset = 0 }
-			if r.URL.Query().Get("limit") == "" { limit = 32 }
+			offset, limit := 0, 32
+			var err1, err2 error
+			if raw := r.URL.Query().Get("offset"); raw != "" { offset, err1 = strconv.Atoi(raw) }
+			if raw := r.URL.Query().Get("limit"); raw != "" { limit, err2 = strconv.Atoi(raw) }
 			if err1 != nil || err2 != nil || offset < 0 || offset > len(all) || limit < 1 || limit > 32 {
 				writeAPI(w, http.StatusBadRequest, apiResponse{Error: "invalid pagination"})
 				return
