@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -90,16 +91,15 @@ func deriveSeed(material []byte) []byte {
 	return expand.Sum(nil)[:ed25519.SeedSize]
 }
 
-func buildIdentity() (hardwareIdentity, error) {
+func buildIdentity() (hardwareIdentity, ed25519.PrivateKey, error) {
 	material, source, err := collectHardwareMaterial()
 	if err != nil {
-		return hardwareIdentity{}, err
+		return hardwareIdentity{}, nil, err
 	}
 	seed := deriveSeed(material)
 	defer zero(seed)
 
 	privateKey := ed25519.NewKeyFromSeed(seed)
-	defer zero(privateKey)
 	publicKey := privateKey.Public().(ed25519.PublicKey)
 
 	fp := sha256.Sum256(material)
@@ -110,7 +110,7 @@ func buildIdentity() (hardwareIdentity, error) {
 		PublicKey: pub,
 		AgentID: "agent_" + hex.EncodeToString(fp[:8]),
 		KeyStorage: "ephemeral RAM only; never written to disk",
-	}, nil
+	}, privateKey, nil
 }
 
 func zero(b []byte) {
@@ -120,7 +120,7 @@ func zero(b []byte) {
 }
 
 func main() {
-	id, err := buildIdentity()
+	id, signingKey, err := buildIdentity()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -128,6 +128,8 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
+
+	defer zero(signingKey)
 
 	http.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -140,6 +142,24 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(id)
+	})
+
+	http.HandleFunc("/sign", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		challenge, err := io.ReadAll(io.LimitReader(r.Body, 4097))
+		if err != nil || len(challenge) == 0 || len(challenge) > 4096 {
+			http.Error(w, "challenge must contain 1..4096 bytes", http.StatusBadRequest)
+			return
+		}
+		signature := ed25519.Sign(signingKey, challenge)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"public_key_ed25519": id.PublicKey,
+			"signature_ed25519": hex.EncodeToString(signature),
+		})
 	})
 
 	addr := ":" + port
