@@ -24,7 +24,7 @@ type API struct {
 }
 
 type APIHooks struct {
-	OnLinked func(string)
+	OnLinked func(string, string)
 	Status func() any
 	Agents func() []any
 	Network func() any
@@ -146,7 +146,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeAPI(w, status, apiResponse{Error: "pairing rejected"})
 			return
 		}
-		if a.hooks.OnLinked != nil { a.hooks.OnLinked(snapshot.NetworkID) }
+		if a.hooks.OnLinked != nil { a.hooks.OnLinked(snapshot.NetworkID, a.manager.FCMToken()) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: credential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
 	case "/api/v1/linkage/update":
 		if r.Method != http.MethodPost {
