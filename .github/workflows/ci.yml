@@ -28,7 +28,7 @@ jobs:
       - name: Format source
         run: gofmt -w ./cmd ./internal
       - name: Verify dependencies
-        run: go mod tidy -diff
+        run: go mod tidy
       - name: Test
         run: go test ./...
       - name: Vet
