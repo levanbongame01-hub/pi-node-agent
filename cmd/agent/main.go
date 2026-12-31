@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net" 
+	stdnet "net" 
 	"net/http"
 	"os"
 	"path/filepath"
@@ -131,9 +131,9 @@ func main() {
 	if certFile!="" {
 		log.Fatal(server.ListenAndServeTLS(certFile,keyFile))
 	}
-	host,_,splitErr:=net.SplitHostPort(apiAddr)
+	host,_,splitErr:=stdnet.SplitHostPort(apiAddr)
 	if splitErr!=nil { log.Fatalf("invalid API_LISTEN_ADDR: %v",splitErr) }
-	ip:=net.ParseIP(host)
+	ip:=stdnet.ParseIP(host)
 	if host!="" && host!="localhost" && (ip==nil || !ip.IsLoopback()) { log.Fatal("refusing to expose Agent API without trusted TLS; configure AGENT_TLS_CERT_FILE and AGENT_TLS_KEY_FILE") }
 	log.Printf("WARNING: Agent API is HTTP on loopback only; LAN pairing is unavailable until trusted TLS is configured")
 	log.Fatal(server.ListenAndServe())
