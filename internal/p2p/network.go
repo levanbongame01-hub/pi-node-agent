@@ -346,17 +346,24 @@ func (n *Network) enforceUniquePeerConnections() {
 				keep = candidate
 				continue
 			}
-			if candidatePreferred == keepPreferred {
-				openedCandidate, openedKeep := candidate.Stat().Opened, keep.Stat().Opened
-				if openedCandidate.Before(openedKeep) || (openedCandidate.Equal(openedKeep) && candidate.ID() < keep.ID()) {
-					keep = candidate
-				}
+			if candidatePreferred == keepPreferred && stableConnectionKey(candidate) < stableConnectionKey(keep) {
+				keep = candidate
 			}
 		}
 		for _, conn := range conns {
 			if conn.ID() != keep.ID() { _ = conn.Close() }
 		}
 	}
+}
+
+
+// stableConnectionKey is identical at both endpoints: each side sees the
+// same pair of transport endpoint multiaddresses in reverse order.
+func stableConnectionKey(conn network.Conn) string {
+	local := conn.LocalMultiaddr().String()
+	remote := conn.RemoteMultiaddr().String()
+	if local > remote { local, remote = remote, local }
+	return local + "|" + remote
 }
 
 func (n *Network) enforceConnectionCaps() {
