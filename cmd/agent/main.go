@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -178,7 +179,7 @@ func main() {
 	certFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_CERT_FILE"))
 	keyFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_KEY_FILE"))
 	if (certFile=="") != (keyFile=="") { log.Fatal("AGENT_TLS_CERT_FILE and AGENT_TLS_KEY_FILE must be configured together") }
-	server:=&http.Server{Addr:apiAddr,Handler:http.DefaultServeMux,ReadHeaderTimeout:5*time.Second,IdleTimeout:60*time.Second}
+	server:=&http.Server{Addr:apiAddr,Handler:http.DefaultServeMux,ReadHeaderTimeout:5*time.Second,ReadTimeout:15*time.Second,WriteTimeout:15*time.Second,IdleTimeout:60*time.Second,MaxHeaderBytes:16*1024,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS12}}
 	fmt.Printf("Pi Node Agent API listening on %s; P2P starts only after Watch-ID pairing\n",apiAddr)
 	if certFile!="" {
 		log.Fatal(server.ListenAndServeTLS(certFile,keyFile))
