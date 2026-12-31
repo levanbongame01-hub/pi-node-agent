@@ -161,6 +161,17 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 	}
 	r,err:=raft.NewRaft(cfg,fsm,store,store,snapshots,transport)
 	if err!=nil {_=transport.Close();cleanup();return nil,fmt.Errorf("start Raft node: %w",err)}
+	configFuture:=r.GetConfiguration()
+	if err:=configFuture.Error();err!=nil {_=r.Shutdown().Error();_=transport.Close();cleanup();return nil,fmt.Errorf("read committed Raft voter configuration: %w",err)}
+	committed:=make(map[string]string,len(configFuture.Configuration().Servers))
+	for _,server:=range configFuture.Configuration().Servers {
+		if server.Suffrage!=raft.Voter { _=r.Shutdown().Error();_=transport.Close();cleanup();return nil,errors.New("current Raft configuration contains a non-voter; dynamic membership is not enabled in this build") }
+		committed[string(server.ID)]=string(server.Address)
+	}
+	if len(committed)!=len(voters) { _=r.Shutdown().Error();_=transport.Close();cleanup();return nil,errors.New("RAFT_INITIAL_VOTERS does not match the committed Raft voter configuration") }
+	for _,v:=range voters {
+		if committed[v.AgentID]!=v.PeerID { _=r.Shutdown().Error();_=transport.Close();cleanup();return nil,errors.New("RAFT_INITIAL_VOTERS does not match the committed Raft voter configuration") }
+	}
 	select { case <-ctx.Done(): _=r.Shutdown().Error(); _=transport.Close();cleanup();return nil,ctx.Err(); default: }
 	return &Node{raft:r,transport:transport,store:store,fsm:fsm},nil
 }
