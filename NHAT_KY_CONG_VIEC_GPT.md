@@ -23,5 +23,7 @@
 - CI run 52996994329 hoàn tất SUCCESS cả 4 job: Ubuntu, Windows, Linux Race Detector và Docker image build. Bài test ba Agent hiện xác minh election/leader convergence, commit + replication, giữ quorum với 2/3 voter và mất quyền xác minh khi chỉ còn 1/3.
 - Mở rộng `internal/raftlead/node_integration_test.go`: một follower được dừng, leader commit khi còn 2/3 quorum, sau đó follower khởi động lại bằng chính thư mục dữ liệu Raft cũ; bài test chờ follower khôi phục/catch-up đúng priority order đã commit.
 - Sau khi follower phục hồi, dừng hai follower để xác minh leader còn lại không thể VerifyLeadership khi mất quorum.
-- Thay đổi restart test nằm trong commit `463592e1f556cbe19a50943add167e3a2104de89`; CI run 52998433285 đang queued, chưa có kết quả. Không tuyên bố phục hồi bền vững đã PASS trước khi CI hoàn tất.
+- Thay đổi restart test nằm trong commit `463592e1f556cbe19a50943add167e3a2104de89`.
+- **Kết quả xác nhận:** GitHub Actions run 52998433285 hoàn tất SUCCESS cả 4 job: Ubuntu, Windows, Linux Race Detector và Docker image build. Kiểm thử restart một follower với cùng durable data directory và khôi phục/catch-up committed priority order đã PASS CI.
 - Giới hạn: đây là restart một Agent trong cluster ba Agent trên loopback với cùng thư mục lưu trữ; chưa kiểm thử toàn cụm restart, mất/khôi phục ổ đĩa, partition thực tế hoặc NAT/Internet.
+- Bước tiếp theo: bổ sung kiểm thử network partition ba Agent, chứng minh phía có đa số voter vẫn có thể bầu/commit, phía thiểu số không thể xác minh quyền leader/commit; sau khi nối mạng lại phải hội tụ về một leader và trạng thái commit nhất quán.
