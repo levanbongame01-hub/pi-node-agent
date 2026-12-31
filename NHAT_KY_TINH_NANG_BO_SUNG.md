@@ -20,3 +20,13 @@
 - **CI run 52998433285 đã PASS 4/4 job:** Ubuntu, Windows, Linux Race Detector và Docker image build. Bài kiểm thử restart follower và phục hồi/catch-up committed state được xác nhận đạt.
 - Phạm vi chỉ là restart một follower trong cluster ba Agent loopback. Chưa xác nhận full-cluster restart, storage-loss recovery, network partition, NAT/Internet hoặc production readiness.
 - Bước tiếp theo: kiểm thử partition ba Agent và hội tụ sau khi heal partition.
+
+
+## 2027-01-01 — Thiết kế heartbeat và phục hồi cụm; thêm test phân vùng
+- Đã thống nhất tiêu chí hoạt động: có heartbeat hợp lệ trong 48 giờ gần nhất; quá 48 giờ không heartbeat thì inactive trong activity roster.
+- Nếu hơn 50% thành viên của cấu hình membership đã commit inactive, tự động kích hoạt workflow tái cấu trúc. Quorum danh nghĩa = floor(số thành viên active / 2) + 1, chỉ phục vụ đánh giá hoạt động; không thay quorum Raft.
+- Đại diện dự bị được chọn theo Agent ID nhỏ nhất trong các Agent active, đủ điều kiện, loại trừ đại diện chính. Đại diện chính và dự bị cùng duy trì P2P/WebApp/Signaling; dự bị chỉ phát thông báo khi đại diện chính offline và không đủ quorum để bầu Leader mới, theo WebApp lease/fencing độc quyền.
+- Agent cũ quay lại sau Recovery Epoch mới phải xác minh, đồng bộ và gia nhập lại; số lượng Agent cũ quay lại không tự đảo ngược epoch hoặc quyền voter đã commit.
+- Thêm test partition 2/1 và healing ở commit `aa280b868ac636f5359e9b9e9edf836db8bd407b`; CI run 53009348629 đang QUEUED tại thời điểm ghi nhận, chưa xác nhận PASS.
+- Tài liệu chi tiết: `docs/CLUSTER_MEMBERSHIP_RECOVERY_DESIGN.md`; cập nhật `docs/RAFT_LEADERSHIP_DESIGN.md`.
+- Chưa cho phép tự hạ quorum Raft khi mất quorum. Việc tự động hóa tái cấu trúc chỉ commit được khi còn quorum hiện hành; trường hợp mất quorum cần Recovery Authority và fencing thế hệ cụm được thiết kế/kiểm thử riêng.
