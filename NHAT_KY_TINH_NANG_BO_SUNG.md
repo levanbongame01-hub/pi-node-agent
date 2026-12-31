@@ -98,5 +98,5 @@
 ## 2026-12-31 — Chọn kết nối trùng theo quy tắc đối xứng
 - Hai đầu của cùng cặp Agent ưu tiên cùng một kết nối vật lý: PeerID nhỏ ưu tiên outbound, PeerID lớn ưu tiên inbound.
 - Nếu nhiều kết nối cùng hướng ưu tiên, chọn theo khóa cặp multiaddress đã chuẩn hóa (sắp xếp local/remote), không dùng connection ID chỉ có ý nghĩa cục bộ.
-- Bài kiểm thử dial đồng thời chấp nhận hành vi libp2p từ chối TLS handshake đua nhau, sau đó bảo đảm một kết nối hợp lệ tồn tại và kiểm tra mỗi đầu chỉ giữ đúng một kết nối.
+- Bài kiểm thử thiết lập một kết nối hợp lệ, gọi Connect đồng thời từ hai phía và xác nhận mỗi đầu chỉ giữ đúng một kết nối vật lý.
 - Chờ CI xác nhận cuối cùng trước khi coi hạng mục này đạt.
