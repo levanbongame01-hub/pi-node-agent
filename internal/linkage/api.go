@@ -19,6 +19,7 @@ type API struct {
 	mu sync.Mutex
 	limits map[string]rateWindow
 	now func() time.Time
+	onLinked func(string)
 }
 
 type rateWindow struct {
@@ -49,7 +50,7 @@ type apiResponse struct {
 	Linked bool `json:"linked"`
 }
 
-func NewAPI(manager *Manager, allowedOrigins []string) http.Handler {
+func NewAPI(manager *Manager, allowedOrigins []string, callbacks ...func(string)) http.Handler {
 	originSet := make(map[string]struct{}, len(allowedOrigins))
 	for _, origin := range allowedOrigins {
 		origin = strings.TrimRight(strings.TrimSpace(origin), "/")
@@ -57,7 +58,9 @@ func NewAPI(manager *Manager, allowedOrigins []string) http.Handler {
 			originSet[origin] = struct{}{}
 		}
 	}
-	return &API{manager: manager, origins: originSet, limits: make(map[string]rateWindow), now: time.Now}
+	api := &API{manager: manager, origins: originSet, limits: make(map[string]rateWindow), now: time.Now}
+	if len(callbacks) > 0 { api.onLinked = callbacks[0] }
+	return api
 }
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +138,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeAPI(w, status, apiResponse{Error: "pairing rejected"})
 			return
 		}
+		if a.onLinked != nil { a.onLinked(snapshot.NetworkID) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: credential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
 	case "/api/v1/linkage/update":
 		if r.Method != http.MethodPost {
@@ -159,6 +163,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeAPI(w, status, apiResponse{Error: "update rejected"})
 			return
 		}
+		if a.onLinked != nil { a.onLinked(snapshot.NetworkID) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: nextCredential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
 	case "/api/v1/linkage/status":
 		if r.Method != http.MethodGet {
@@ -181,6 +186,9 @@ func (a *API) allow(key string, limit int, window time.Duration) bool {
 	now := a.now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if len(a.limits) > 2048 {
+		for k, v := range a.limits { if now.Sub(v.start) > 2*time.Minute { delete(a.limits, k) } }
+	}
 	entry := a.limits[key]
 	if entry.start.IsZero() || now.Sub(entry.start) >= window || now.Before(entry.start) {
 		entry = rateWindow{start: now}
