@@ -120,3 +120,12 @@
 - Cấu hình chạy: RAFT_DATA_DIR phải trỏ đến thư mục persistent được mount vào container; RAFT_INITIAL_VOTERS phải khai báo đồng nhất trên các voter, kể cả khi restart.
 - Unit test cho voter list, FSM priority order và snapshot/restore đã được thêm. Chưa có kết quả CI thành công được xác nhận.
 - Chưa hoàn tất: multi-node integration test, partition/quorum/recovery test, voter joint consensus, API cập nhật priority, đại diện dự bị, SWIM và fencing thông báo ở WebApp. Không dùng như bản production-ready trước khi hoàn tất các mục này.
+
+## 2026-12-31 — Commit thứ tự ưu tiên và xác định Agent dự bị
+- Raft FSM lưu thứ tự ưu tiên ứng viên sau khi lệnh được commit; không đọc thứ tự từ cấu hình cục bộ chưa đồng thuận.
+- Backup candidate là voter đầu tiên trong priority order đã commit, bỏ qua leader hiện tại. Không có leader hoặc chưa có priority order thì không công bố backup.
+- Backup candidate không có quyền gửi thông báo WebApp, không tự promote và không thay thế Raft quorum.
+- API POST /api/v1/raft/priority yêu cầu Bearer credential, chỉ cho phép Raft leader đã xác minh quorum commit, và bắt buộc danh sách chứa đủ mọi voter đúng một lần.
+- API status/network hiển thị leader AgentID, backup candidate, priority order, Raft term và cờ xác minh quorum trên Agent đang trả lời.
+- Bổ sung test cho API cập nhật priority có xác thực. CI của commit mới đang chạy; chưa xác nhận đạt.
+- Chưa có cơ chế duy trì kết nối signaling/WebApp và 3 incoming + 3 outgoing slot dành riêng cho đại diện/dự bị; đây là phần tích hợp tiếp theo.
