@@ -93,14 +93,10 @@ reverseReceived:
 }
 
 func TestRelayedStatusValidatesOriginalPublisherNotForwarder(t *testing.T) {
-	origin, err := peer.Decode("12D3KooWJ5f8Y6FQ8v6xJgV7p9Yp8z7V7q7m2f3k5d6s8a9b1c2d")
-	if err != nil {
-		t.Fatalf("decode origin peer ID: %v", err)
-	}
-	forwarder, err := peer.Decode("12D3KooWJ7f8Y6FQ8v6xJgV7p9Yp8z7V7q7m2f3k5d6s8a9b1c2d")
-	if err != nil {
-		t.Fatalf("decode forwarder peer ID: %v", err)
-	}
+	// The helper compares authenticated peer IDs; these opaque values are
+	// sufficient here because peer.ID is a string type.
+	origin := peer.ID("peer-origin")
+	forwarder := peer.ID("peer-forwarder")
 	status := Status{AgentID: "agent-origin", PeerID: origin.String()}
 	if !validStatusOrigin(status, origin) {
 		t.Fatal("valid relayed status was rejected because its original publisher is not the forwarding peer")
