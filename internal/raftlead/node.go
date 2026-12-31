@@ -16,6 +16,7 @@ import (
 	raftboltdb "github.com/hashicorp/raft-boltdb/v2"
 	"github.com/hashicorp/raft"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 type Voter struct {
@@ -116,10 +117,18 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 	if err:=os.MkdirAll(dataDir,0700);err!=nil{return nil,fmt.Errorf("create Raft data directory: %w",err)}
 	if err:=os.Chmod(dataDir,0700);err!=nil{return nil,fmt.Errorf("secure Raft data directory: %w",err)}
 
+	voters,parseErr:=ParseVoters(initialVoters)
+	if parseErr!=nil { return nil,parseErr }
+	allowedPeers:=make(map[peer.ID]struct{},len(voters))
+	for _,v:=range voters {
+		peerID,decodeErr:=peer.Decode(v.PeerID)
+		if decodeErr!=nil { return nil,fmt.Errorf("invalid libp2p PeerID for voter %s: %w",v.AgentID,decodeErr) }
+		allowedPeers[peerID]=struct{}{}
+	}
 	store,err:=raftboltdb.NewBoltStore(filepath.Join(dataDir,"raft.db")); if err!=nil{return nil,fmt.Errorf("open durable Raft store: %w",err)}
 	cleanup:=func(){_ = store.Close()}
 	snapshots,err:=raft.NewFileSnapshotStore(dataDir,2,io.Discard); if err!=nil{cleanup();return nil,fmt.Errorf("open Raft snapshots: %w",err)}
-	layer:=newStreamLayer(h,groupNamespace)
+	layer:=newStreamLayer(h,groupNamespace,allowedPeers)
 	transport:=raft.NewNetworkTransport(layer,3,5*time.Second,io.Discard)
 	fsm:=&FSM{}
 	cfg:=raft.DefaultConfig()
@@ -137,8 +146,6 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 	hasState,err:=raft.HasExistingState(store,store,snapshots)
 	if err!=nil { _=transport.Close();cleanup();return nil,fmt.Errorf("inspect durable Raft state: %w",err) }
 	if !hasState {
-		voters,parseErr:=ParseVoters(initialVoters)
-		if parseErr!=nil {_=transport.Close();cleanup();return nil,parseErr}
 		foundLocal:=false
 		servers:=make([]raft.Server,0,len(voters))
 		for _,v:=range voters {
@@ -149,7 +156,6 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 			}
 		}
 		if !foundLocal {_=transport.Close();cleanup();return nil,errors.New("local Agent is missing from RAFT_INITIAL_VOTERS")}
-		if strings.TrimSpace(initialVoters)=="" {_=transport.Close();cleanup();return nil,errors.New("RAFT_INITIAL_VOTERS is required for first-time cluster bootstrap")}
 		future:=raft.BootstrapCluster(cfg,store,store,snapshots,transport,raft.Configuration{Servers:servers})
 		if err:=future.Error();err!=nil {_=transport.Close();cleanup();return nil,fmt.Errorf("bootstrap Raft cluster: %w",err)}
 	}
