@@ -108,8 +108,8 @@ func ParseVoters(raw string) ([]Voter,error) {
 }
 
 // Open starts a durable Raft node over authenticated libp2p streams. initialVoters
-// is required only when this data directory has no prior Raft state. Each item
-// must be AgentID=libp2pPeerID and every initial voter must use the same list.
+// is the configured voter allowlist and must match the committed voter set. Each
+// item must be AgentID=libp2pPeerID; all Agents must use the same configuration.
 func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, groupNamespace string) (*Node,error) {
 	if h==nil { return nil,errors.New("libp2p host is required") }
 	if strings.TrimSpace(agentID)=="" { return nil,errors.New("AgentID is required") }
@@ -120,11 +120,17 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 	voters,parseErr:=ParseVoters(initialVoters)
 	if parseErr!=nil { return nil,parseErr }
 	allowedPeers:=make(map[peer.ID]struct{},len(voters))
+	foundLocal:=false
 	for _,v:=range voters {
 		peerID,decodeErr:=peer.Decode(v.PeerID)
 		if decodeErr!=nil { return nil,fmt.Errorf("invalid libp2p PeerID for voter %s: %w",v.AgentID,decodeErr) }
 		allowedPeers[peerID]=struct{}{}
+		if v.AgentID==agentID {
+			foundLocal=true
+			if v.PeerID!=h.ID().String() { return nil,errors.New("local AgentID is paired with a different libp2p PeerID in RAFT_INITIAL_VOTERS") }
+		}
 	}
+	if !foundLocal { return nil,errors.New("local Agent is missing from RAFT_INITIAL_VOTERS") }
 	store,err:=raftboltdb.NewBoltStore(filepath.Join(dataDir,"raft.db")); if err!=nil{return nil,fmt.Errorf("open durable Raft store: %w",err)}
 	cleanup:=func(){_ = store.Close()}
 	snapshots,err:=raft.NewFileSnapshotStore(dataDir,2,io.Discard); if err!=nil{cleanup();return nil,fmt.Errorf("open Raft snapshots: %w",err)}
@@ -146,16 +152,10 @@ func Open(ctx context.Context, h host.Host, agentID, dataDir, initialVoters, gro
 	hasState,err:=raft.HasExistingState(store,store,snapshots)
 	if err!=nil { _=transport.Close();cleanup();return nil,fmt.Errorf("inspect durable Raft state: %w",err) }
 	if !hasState {
-		foundLocal:=false
 		servers:=make([]raft.Server,0,len(voters))
 		for _,v:=range voters {
 			servers=append(servers,raft.Server{ID:raft.ServerID(v.AgentID),Address:raft.ServerAddress(v.PeerID),Suffrage:raft.Voter})
-			if v.AgentID==agentID {
-				foundLocal=true
-				if v.PeerID!=h.ID().String() {_=transport.Close();cleanup();return nil,errors.New("local AgentID is paired with a different libp2p PeerID in RAFT_INITIAL_VOTERS")}
-			}
 		}
-		if !foundLocal {_=transport.Close();cleanup();return nil,errors.New("local Agent is missing from RAFT_INITIAL_VOTERS")}
 		future:=raft.BootstrapCluster(cfg,store,store,snapshots,transport,raft.Configuration{Servers:servers})
 		if err:=future.Error();err!=nil {_=transport.Close();cleanup();return nil,fmt.Errorf("bootstrap Raft cluster: %w",err)}
 	}
@@ -180,7 +180,7 @@ func (n *Node) VerifyLeadership() error {
 	return n.raft.VerifyLeader().Error()
 }
 func (n *Node) PriorityOrder() []string { if n==nil{return nil};return n.fsm.State().PriorityOrder }
-func (n *Node) SetPriorityOrder(ctx context.Context,ids []string) error {
+func (n *Node) SetPriorityOrder(_ context.Context,ids []string) error {
 	if err:=n.VerifyLeadership();err!=nil{return err}
 	payload,err:=json.Marshal(command{Type:"priority_order",PriorityOrder:ids});if err!=nil{return err}
 	return n.raft.Apply(payload,5*time.Second).Error()
