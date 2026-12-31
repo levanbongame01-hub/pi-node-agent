@@ -435,6 +435,15 @@ func (n *Network) IsRepresentative() bool {
 	return n.raftNode != nil && n.raftNode.IsLeader() && n.raftNode.VerifyLeadership() == nil
 }
 
+// RaftLeadership exposes the elected leader and term. authorized is true only
+// on this Agent after HashiCorp Raft verifies contact with a quorum.
+func (n *Network) RaftLeadership() (leader string, term uint64, authorized bool) {
+	if n.raftNode == nil { return "", 0, false }
+	leader, term = n.raftNode.Leader()
+	authorized = n.raftNode.IsLeader() && n.raftNode.VerifyLeadership() == nil
+	return leader, term, authorized
+}
+
 func (n *Network) Close() error {
 	if n.cancel != nil { n.cancel() }
 	if n.sub != nil { n.sub.Cancel() }
