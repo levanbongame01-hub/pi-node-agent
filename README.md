@@ -2,8 +2,9 @@
 
 ## Current endpoints
 - `GET /healthz` — process health.
-- `GET /identity` — hardware fingerprint, deterministic Agent ID and Ed25519 public key.
-- `GET /p2p/status` — current in-memory network view and locally selected representative.
+- `GET /identity` — hardware fingerprint, Agent identity and Ed25519 public key; requires the WebApp bearer credential.
+- `GET /p2p/status` — current in-memory network view and locally selected representative; requires the WebApp bearer credential.
+- `GET /healthz` — generic process health only; no identity or status data.
 
 ## P2P implementation
 - Go libp2p host uses the deterministic Ed25519 identity derived from the hardware identity.
