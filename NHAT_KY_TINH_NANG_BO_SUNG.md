@@ -109,3 +109,14 @@
 - Yêu cầu lưu bền vững term, vote, log, membership configuration và snapshot; phục hồi toàn cụm phải dựa trên quorum và trạng thái đã lưu.
 - WebApp priority order chỉ là thứ tự ưu tiên ứng viên, phải được commit qua Raft; không phải quyền cấp vai trò.
 - Tạo docs/RAFT_LEADERSHIP_DESIGN.md làm hợp đồng triển khai. Đây là tài liệu thiết kế, chưa phải mã Raft tích hợp; các bước thư viện, transport libp2p, FSM, persistence và kiểm thử vẫn đang chờ triển khai.
+
+## 2026-12-31 — Lõi Raft bền vững và transport libp2p (lát cắt đầu tiên)
+- Tích hợp HashiCorp Raft v1.7.3, raft-boltdb/v2 v2.3.0 và snapshot file để lưu term/vote/log/configuration/snapshot qua khởi động lại.
+- Raft RPC dùng libp2p stream theo Watch-ID namespace; không mở listener TCP riêng. PeerID từ xa phải nằm trong voter allowlist.
+- Bootstrap yêu cầu tối thiểu 2 voter, định dạng cấu hình AgentID=PeerID; mọi voter phải dùng cùng danh sách, có Agent cục bộ và PeerID phải khớp danh tính libp2p thực tế.
+- Khi khởi động lại, danh sách voter cấu hình phải khớp voter configuration đã commit. Dynamic membership chưa được hỗ trợ và mọi cấu hình có non-voter hiện bị từ chối để tránh tự ý thay đổi quorum.
+- Bỏ lựa chọn đại diện cục bộ theo AgentID nhỏ nhất. Chỉ Raft leader được nhận diện; Agent cục bộ chỉ báo quyền đại diện khi VerifyLeader xác minh quorum thành công. Không chạy Raft thì không có đại diện.
+- API P2P status bổ sung leader AgentID, term và trạng thái xác minh quorum cục bộ.
+- Cấu hình chạy: RAFT_DATA_DIR phải trỏ đến thư mục persistent được mount vào container; RAFT_INITIAL_VOTERS phải khai báo đồng nhất trên các voter, kể cả khi restart.
+- Unit test cho voter list, FSM priority order và snapshot/restore đã được thêm. Chưa có kết quả CI thành công được xác nhận.
+- Chưa hoàn tất: multi-node integration test, partition/quorum/recovery test, voter joint consensus, API cập nhật priority, đại diện dự bị, SWIM và fencing thông báo ở WebApp. Không dùng như bản production-ready trước khi hoàn tất các mục này.
