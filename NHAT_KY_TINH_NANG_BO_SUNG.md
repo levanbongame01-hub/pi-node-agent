@@ -11,11 +11,12 @@
 - Xác minh đúng một leader được bầu, ba node cùng nhận diện leader và priority order commit được replicate.
 - Xác minh còn 2/3 voter vẫn commit được; còn 1/3 voter không được giữ quyền VerifyLeadership.
 - Kiểm thử đang chờ CI run 52996760471; Race detector đã PASS, Ubuntu/Windows/Docker còn chạy. Chưa đánh dấu kiểm thử tích hợp đạt trước khi CI hoàn tất.
-
 - Lượt CI đầu tiên phát hiện assertion kiểm tra leader quá sớm, ngay sau self-election và trước khi follower nhận heartbeat; đã đổi sang chờ trạng thái leader hội tụ trong thời hạn 10 giây. CI xác nhận lại đang chờ trong run 52996994329.
 
-## 2026-12-31 — CI xanh cho kiểm thử ba Agent; thêm kiểm thử phục hồi Raft sau restart
+## 2026-12-31 — CI xanh cho kiểm thử ba Agent; xác nhận phục hồi Raft sau restart
 - CI run 52996994329 đã PASS 4/4 job trên Ubuntu, Windows, Linux Race Detector và Docker build.
 - Kiểm thử ba Agent xác nhận đúng một leader, leader convergence, priority order replication, commit khi còn 2/3 voter và không còn VerifyLeadership khi chỉ còn 1/3 voter.
 - Bổ sung kiểm thử dừng rồi mở lại một follower với cùng durable data directory, yêu cầu khôi phục committed priority order và catch-up trước khi tiếp tục kiểm tra quorum.
-- CI xác nhận thay đổi restart test: run 52998433285 đang queued tại thời điểm ghi; chưa được tính là đạt.
+- **CI run 52998433285 đã PASS 4/4 job:** Ubuntu, Windows, Linux Race Detector và Docker image build. Bài kiểm thử restart follower và phục hồi/catch-up committed state được xác nhận đạt.
+- Phạm vi chỉ là restart một follower trong cluster ba Agent loopback. Chưa xác nhận full-cluster restart, storage-loss recovery, network partition, NAT/Internet hoặc production readiness.
+- Bước tiếp theo: kiểm thử partition ba Agent và hội tụ sau khi heal partition.
