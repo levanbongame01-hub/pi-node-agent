@@ -30,3 +30,10 @@
 - Thêm test partition 2/1 và healing ở commit `aa280b868ac636f5359e9b9e9edf836db8bd407b`; CI run 53009348629 đang QUEUED tại thời điểm ghi nhận, chưa xác nhận PASS.
 - Tài liệu chi tiết: `docs/CLUSTER_MEMBERSHIP_RECOVERY_DESIGN.md`; cập nhật `docs/RAFT_LEADERSHIP_DESIGN.md`.
 - Chưa cho phép tự hạ quorum Raft khi mất quorum. Việc tự động hóa tái cấu trúc chỉ commit được khi còn quorum hiện hành; trường hợp mất quorum cần Recovery Authority và fencing thế hệ cụm được thiết kế/kiểm thử riêng.
+
+
+## 2027-01-01 — Sửa kịch bản kiểm thử nối lại mạng phân vùng
+- CI run 53009348629 thất bại ở assertion hội tụ sau khi nối mạng; Docker build PASS, Ubuntu/Windows/race test đều tái hiện lỗi.
+- Phát hiện test chỉ nối B-C sau partition nhưng transport Raft yêu cầu kết nối trực tiếp đến từng voter, vì vậy thiếu đường A-C. Đây là thiếu sót của kịch bản heal, chưa kết luận lỗi thuật toán Raft.
+- Sửa test để khôi phục cả B-C và A-C, đồng thời kiểm tra node thiểu số không thể commit khi cô lập.
+- Commit sửa: `5d1bb7256b2e3af5128bc447c3da3c311b40c087`; CI run 53009830647 đang chạy, chưa có kết quả cuối.
