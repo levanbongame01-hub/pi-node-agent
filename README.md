@@ -36,3 +36,11 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - A native Windows build uses Windows `GlobalMemoryStatusEx`.
 - Limitation: the current Docker image is Linux-based. On Docker Desktop for Windows, `/proc/meminfo` reports the Linux VM visible to the container, not Windows host RAM. Accurate Windows-host RAM requires a host-side reporting mechanism and is not solved by this Docker-only container.
 - Sampled every 15 seconds; if unavailable, the field is omitted.
+
+## Pi Node status discovery
+- The Agent automatically checks only the local machine: `host.docker.internal`, `gateway.docker.internal`, the container's default gateway, and loopback. It does not scan the LAN and does not use the Docker socket.
+- It identifies a Pi Horizon endpoint through the standard host mapping `31401 -> 8000` and verifies the Horizon network passphrase starts with `Pi `.
+- The live snapshot includes Horizon availability, sync state (catching up / syncing / synced), core and ingest ledger numbers, and TCP reachability of peer port 31402.
+- A reachable peer port means only that TCP accepts a connection; it is not proof of healthy peers or a synced node.
+- The status is refreshed every 15 seconds, kept in RAM, and sent with the Agent's live P2P status. No historical status is stored.
+- Core HTTP status and peer count are not collected because the standard Pi Node host mapping does not expose the internal Core HTTP API (11626) or its peers endpoint.
