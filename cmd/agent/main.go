@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net" 
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/levanbongame01-hub/pi-node-agent/internal/linkage"
 	"github.com/levanbongame01-hub/pi-node-agent/internal/p2p"
 	"github.com/levanbongame01-hub/pi-node-agent/internal/pinode"
 	"github.com/levanbongame01-hub/pi-node-agent/internal/system"
@@ -101,6 +103,11 @@ func main() {
 
 
 	port:=strings.TrimSpace(os.Getenv("PORT")); if port=="" { port="8080" }
+	apiAddr:=strings.TrimSpace(os.Getenv("API_LISTEN_ADDR")); if apiAddr=="" { apiAddr="127.0.0.1:"+port }
+	linkageManager:=linkage.NewManager()
+	allowedOrigins:=[]string{}
+	for _, origin:=range strings.Split(os.Getenv("WEBAPP_ALLOWED_ORIGINS"),",") { if strings.TrimSpace(origin)!="" { allowedOrigins=append(allowedOrigins,strings.TrimSpace(origin)) } }
+	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins))
 	http.HandleFunc("/healthz",func(w http.ResponseWriter,r *http.Request) { w.Header().Set("Content-Type","application/json"); _,_=w.Write([]byte(`{"status":"ok"}`)) })
 	http.HandleFunc("/identity",func(w http.ResponseWriter,r *http.Request) {
 		if r.Method!=http.MethodGet { http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
@@ -116,6 +123,18 @@ func main() {
 			Agents []p2p.Status `json:"agents"`
 		}{net.Representative(),net.IsRepresentative(),len(net.Snapshot())-1,net.Snapshot()})
 	})
-	addr:=":"+port; fmt.Printf("Pi Node Agent listening on %s; libp2p peer %s\n",addr,net.PeerID())
-	log.Fatal(http.ListenAndServe(addr,nil))
+	certFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_CERT_FILE"))
+	keyFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_KEY_FILE"))
+	if (certFile=="") != (keyFile=="") { log.Fatal("AGENT_TLS_CERT_FILE and AGENT_TLS_KEY_FILE must be configured together") }
+	server:=&http.Server{Addr:apiAddr,Handler:http.DefaultServeMux,ReadHeaderTimeout:5*time.Second,IdleTimeout:60*time.Second}
+	fmt.Printf("Pi Node Agent API listening on %s; libp2p peer %s\n",apiAddr,net.PeerID())
+	if certFile!="" {
+		log.Fatal(server.ListenAndServeTLS(certFile,keyFile))
+	}
+	host,_,splitErr:=net.SplitHostPort(apiAddr)
+	if splitErr!=nil { log.Fatalf("invalid API_LISTEN_ADDR: %v",splitErr) }
+	ip:=net.ParseIP(host)
+	if host!="" && host!="localhost" && (ip==nil || !ip.IsLoopback()) { log.Fatal("refusing to expose Agent API without trusted TLS; configure AGENT_TLS_CERT_FILE and AGENT_TLS_KEY_FILE") }
+	log.Printf("WARNING: Agent API is HTTP on loopback only; LAN pairing is unavailable until trusted TLS is configured")
+	log.Fatal(server.ListenAndServe())
 }
