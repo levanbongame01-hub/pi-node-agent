@@ -11,6 +11,8 @@
 - mDNS discovers peers on the same LAN. `P2P_BOOTSTRAP` accepts comma-separated libp2p multiaddresses for initial connections across networks; DHT discovery is enabled.
 - Connection maintenance caps observed inbound and outbound connections at 8 each.
 - Status is kept only in RAM. There is no status history, replay store, or disk persistence.
+- Each GossipSub status message is limited to 16 KiB. Oversized outgoing snapshots are rejected before publish; incoming messages are bounded by GossipSub and checked by the application.
+- Each Agent keeps one latest-known snapshot per Agent identity. Snapshots older than 45 seconds remain in RAM but are marked `stale` in local snapshots; a newer valid update replaces the previous snapshot. No historical versions are retained.
 - A newly connected peer learns current live status through ongoing GossipSub updates; it is not sent a historical backlog. Relayed updates are validated against the original publisher, not the intermediate forwarding peer.
 - CI includes a three-Agent integration test that connects A-B-C and verifies C receives A's live status without a direct A-C connection. The test disables automatic discovery to enforce the two-hop topology.
 
@@ -18,7 +20,7 @@
 The representative is currently selected deterministically as the lexicographically smallest AgentID in each Agent's locally observed live view. This is a first implementation, **not a partition-safe consensus election**: during a network partition, two partitions may temporarily select different representatives. A membership/quorum protocol is required before using this role for security-critical or exclusive actions.
 
 ## WebApp
-The WebApp API is intentionally not implemented yet. `/p2p/status` is a local diagnostic endpoint only; the later WebApp integration should stream only the current snapshot and subsequent changes while the WebApp is connected.
+The WebApp API is intentionally not implemented yet. `/p2p/status` is a local diagnostic endpoint only. The agreed 16 KiB per-message ceiling must also be applied to the future Agent-representative ↔ WebApp transport when that transport is implemented; this repository currently has no such WebApp channel to enforce or test it.
 
 ## Build
 ```sh

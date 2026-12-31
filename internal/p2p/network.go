@@ -29,6 +29,9 @@ const (
 	rendezvous = "pi-node-agent-network-v1"
 	maxInbound = 8
 	maxOutbound = 8
+	// MaxMessageBytes is the application-level ceiling for one P2P status message.
+	MaxMessageBytes = 16 * 1024
+	statusFreshnessWindow = 45 * time.Second
 )
 
 type Status struct {
@@ -36,6 +39,8 @@ type Status struct {
 	PeerID string `json:"peer_id"`
 	State string `json:"state"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Freshness is derived locally for snapshots and is never published as source data.
+	Freshness string `json:"freshness,omitempty"`
 	RAMUsagePercent *float64 `json:"ram_usage_percent,omitempty"`
 	PiNode *pinode.Status `json:"pi_node,omitempty"`
 }
@@ -76,7 +81,7 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 	n.dht = kad
 	if err = kad.Bootstrap(ctx); err != nil { log.Printf("p2p DHT bootstrap: %v", err) }
 
-	ps, err := pubsub.NewGossipSub(ctx, h)
+	ps, err := pubsub.NewGossipSub(ctx, h, pubsub.WithMaxMessageSize(MaxMessageBytes))
 	if err != nil { kad.Close(); h.Close(); cancel(); return nil, err }
 	topic, err := ps.Join(topicName)
 	if err != nil { kad.Close(); h.Close(); cancel(); return nil, err }
@@ -138,8 +143,11 @@ func (n *Network) receive(ctx context.Context) {
 	for {
 		msg, err := n.sub.Next(ctx)
 		if err != nil { return }
+		if len(msg.Data) > MaxMessageBytes { continue }
 		var s Status
 		if err := json.Unmarshal(msg.Data, &s); err != nil { continue }
+		// Freshness is computed by each receiver, never trusted from the wire.
+		s.Freshness = ""
 		// ReceivedFrom is the immediate forwarding peer. GetFrom is the
 		// authenticated original publisher; checking ReceivedFrom here
 		// breaks multi-hop GossipSub propagation.
@@ -194,17 +202,31 @@ func (n *Network) UpdateLocalPiNodeStatus(status pinode.Status) {
 	n.publishLocalState()
 }
 
+func encodeStatus(s Status) ([]byte, error) {
+	s.Freshness = ""
+	b, err := json.Marshal(s)
+	if err != nil { return nil, err }
+	if len(b) > MaxMessageBytes {
+		return nil, fmt.Errorf("status message is %d bytes; maximum is %d", len(b), MaxMessageBytes)
+	}
+	return b, nil
+}
+
 func (n *Network) publishLocalState() {
-	n.mu.RLock();s:=n.states[n.agentID];n.mu.RUnlock()
-	b,err:=json.Marshal(s);if err!=nil{return}
-	ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel()
-	if err:=n.topic.Publish(ctx,b);err!=nil{log.Printf("p2p publish status: %v",err)}
+	n.mu.RLock()
+	s := n.states[n.agentID]
+	n.mu.RUnlock()
+	b, err := encodeStatus(s)
+	if err != nil { log.Printf("p2p status not published: %v", err); return }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := n.topic.Publish(ctx, b); err != nil { log.Printf("p2p publish status: %v", err) }
 }
 
 func (n *Network) publishState(state string) {
 	s := Status{AgentID:n.agentID, PeerID:n.host.ID().String(), State:state, UpdatedAt:time.Now().UTC()}
-	b, err := json.Marshal(s)
-	if err != nil { return }
+	b, err := encodeStatus(s)
+	if err != nil { log.Printf("p2p status not published: %v", err); return }
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := n.topic.Publish(ctx, b); err != nil { log.Printf("p2p publish status: %v", err) }
@@ -239,10 +261,17 @@ func (n *Network) PeerID() string { return n.host.ID().String() }
 func (n *Network) Snapshot() []Status {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	out := make([]Status,0,len(n.states))
+	out := make([]Status, 0, len(n.states))
 	now := time.Now()
 	for _, s := range n.states {
-		if s.AgentID == n.agentID || now.Sub(s.UpdatedAt) <= 45*time.Second { out = append(out,s) }
+		age := now.Sub(s.UpdatedAt)
+		if age < 0 || age <= statusFreshnessWindow {
+			s.Freshness = "fresh"
+		} else {
+			// Keep the last known snapshot in RAM, but make its age explicit.
+			s.Freshness = "stale"
+		}
+		out = append(out, s)
 	}
 	return out
 }

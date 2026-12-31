@@ -160,3 +160,38 @@ func TestThreeAgentsRelayStatusAcrossTwoHopPath(t *testing.T) {
 	}
 	t.Fatal("Agent C did not receive Agent A's status through Agent B")
 }
+
+
+func TestEncodeStatusEnforcesSixteenKiBLimit(t *testing.T) {
+	under := Status{AgentID: "agent-a", PeerID: "peer-a", State: string(make([]byte, MaxMessageBytes/2))}
+	if _, err := encodeStatus(under); err != nil {
+		t.Fatalf("expected a payload below 16 KiB to be accepted: %v", err)
+	}
+	over := Status{AgentID: "agent-a", PeerID: "peer-a", State: string(make([]byte, MaxMessageBytes))}
+	if _, err := encodeStatus(over); err == nil {
+		t.Fatal("expected a payload exceeding 16 KiB to be rejected")
+	}
+}
+
+func TestSnapshotRetainsLastKnownStatusAndMarksItStale(t *testing.T) {
+	old := time.Now().Add(-statusFreshnessWindow - time.Second)
+	n := &Network{
+		agentID: "local-agent",
+		states: map[string]Status{
+			"remote-agent": {
+				AgentID: "remote-agent", PeerID: "remote-peer",
+				State: "online", UpdatedAt: old,
+			},
+		},
+	}
+	snapshot := n.Snapshot()
+	if len(snapshot) != 1 {
+		t.Fatalf("expected stale last-known status to remain cached, got %d entries", len(snapshot))
+	}
+	if snapshot[0].AgentID != "remote-agent" || snapshot[0].Freshness != "stale" {
+		t.Fatalf("expected remote status marked stale, got %+v", snapshot[0])
+	}
+	if n.states["remote-agent"].Freshness != "" {
+		t.Fatal("derived freshness must not be written back into the cached source status")
+	}
+}

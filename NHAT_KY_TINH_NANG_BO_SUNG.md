@@ -8,3 +8,10 @@
 - Có kiểm thử riêng cho trường hợp bản tin được chuyển tiếp qua peer trung gian.
 
 - Kiểm thử tích hợp topology ba Agent A–B–C xác nhận bản tin trạng thái đi qua Agent trung gian đến Agent ở chặng kế tiếp.
+
+
+## 2026-12-31 — Giới hạn gói P2P 16 KiB và cache trạng thái gần nhất
+- Mỗi thông điệp trạng thái Agent ↔ Agent tối đa 16 KiB; GossipSub áp giới hạn ở tầng giao thức và Agent kiểm tra cả chiều gửi/nhận.
+- Cache RAM giữ một trạng thái mới nhất cho mỗi Agent, không lưu phiên bản lịch sử.
+- Trạng thái quá 45 giây được giữ lại nhưng đánh dấu stale.
+- Đường truyền Agent đại diện ↔ WebApp cũng đã thống nhất mục tiêu 16 KiB/thông điệp, nhưng chưa có WebApp transport trong mã nguồn hiện tại nên chưa thể áp dụng hoặc kiểm thử ở đầu kết nối đó.

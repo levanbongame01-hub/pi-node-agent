@@ -10,3 +10,12 @@
 
 - Bổ sung kiểm thử tích hợp ba Agent theo đường truyền A → B → C, xác nhận C nhận được trạng thái của A mà không có kết nối trực tiếp A–C.
 - Tắt discovery tự động trong phạm vi kiểm thử để cố định topology hai chặng; hành vi mặc định của Agent không thay đổi.
+
+
+## 2026-12-31 — Giới hạn thông điệp P2P và bộ nhớ trạng thái mới nhất
+- Đặt giới hạn ứng dụng 16 KiB cho mỗi thông điệp trạng thái GossipSub.
+- Cấu hình giới hạn tối đa ngay trong GossipSub, đồng thời kiểm tra kích thước khi mã hóa trước khi gửi và khi nhận.
+- Mỗi Agent giữ một snapshot mới nhất cho từng Agent trong RAM; bản cũ bị thay thế khi nhận bản mới hợp lệ, không tạo lịch sử.
+- Snapshot quá 45 giây vẫn được giữ để tham khảo nhưng được đánh dấu `stale`; không coi dữ liệu cũ là trạng thái hiện hành.
+- Bổ sung kiểm thử giới hạn 16 KiB và kiểm thử giữ snapshot cũ với nhãn stale.
+- Ghi rõ WebApp transport chưa được triển khai; giới hạn 16 KiB cho đường Agent đại diện ↔ WebApp sẽ được áp dụng khi có kênh truyền thực tế.
