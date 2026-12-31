@@ -28,3 +28,11 @@
 - NetworkID được băm từ Watch ID và giữ ổn định khi chỉ thay FCM Token.
 - FCM Token không xuất hiện trong snapshot chẩn đoán hoặc thông điệp GossipSub trạng thái công khai.
 - Kênh WebApp, kích hoạt discovery theo nhóm và đồng bộ thay đổi token toàn mạng chưa nằm trong phần triển khai này.
+
+
+## 2026-12-31 — NAT traversal cho Agent
+- Kích hoạt libp2p hole punching cho kết nối trực tiếp xuyên NAT.
+- Hỗ trợ relay dự phòng Circuit Relay v2 thông qua danh sách relay công khai được cấu hình rõ ràng bằng `P2P_RELAY_MULTIADDRS`.
+- AutoRelay chỉ được kích hoạt khi có relay candidate hợp lệ; không hard-code địa chỉ máy chủ bên ngoài.
+- Kết nối trực tiếp được ưu tiên; relay là phương án dự phòng và có thể được thay thế sau khi hole punching thành công.
+- Chưa coi WebApp remote API là hoàn thiện: API, TLS, xác thực Watch-ID group và kiểm thử end-to-end qua NAT còn là các hạng mục tiếp theo.
