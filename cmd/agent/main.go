@@ -85,11 +85,13 @@ func main() {
 	var p2pNet *p2p.Network
 	activeNetworkID:=""
 	desiredNetworkID:=""
+	desiredGroupToken:=""
 	activateGroup:=func(networkID, fcmToken string) {
 		networkMu.Lock()
 		defer networkMu.Unlock()
 		if networkID=="" { return }
 		desiredNetworkID=networkID
+		desiredGroupToken=fcmToken
 		if p2pNet!=nil && activeNetworkID==networkID { return }
 		if p2pNet!=nil { _=p2pNet.Close(); p2pNet=nil }
 		next,err:=p2p.StartInGroup(ctx,id.AgentID,signingKey,networkID,fcmToken)
@@ -105,8 +107,8 @@ func main() {
 			select {
 			case <-ctx.Done(): return
 			case <-ticker.C:
-				networkMu.RLock(); current:=p2pNet; desired:=desiredNetworkID; networkMu.RUnlock()
-				if current==nil { if desired!="" { networkMu.RLock(); token:=linkageManager.FCMToken(); networkMu.RUnlock(); activateGroup(desired,token) }; continue }
+				networkMu.RLock(); current:=p2pNet; desired:=desiredNetworkID; token:=desiredGroupToken; networkMu.RUnlock()
+				if current==nil { if desired!="" && token!="" { activateGroup(desired,token) }; continue }
 				percent,err:=system.ReadRAMUsagePercent()
 				if err!=nil { current.UpdateLocalStatus(nil) } else { current.UpdateLocalStatus(&percent) }
 				current.UpdateLocalPiNodeStatus(pinode.Discover(ctx))
