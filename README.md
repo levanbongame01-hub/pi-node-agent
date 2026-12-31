@@ -58,6 +58,19 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - This commit adds the Agent-side core only. WebApp transport/API, persistent storage, authenticated peer-group handshake, group-scoped DHT/GossipSub activation, and whole-network secret rotation remain future integration work.
 
 
+
+## Agent-WebApp linkage API (first secure implementation)
+- POST /api/v1/pairing/code creates an eight-digit, five-minute one-time pairing code. It is restricted to private/LAN client IPs and rate-limited.
+- POST /api/v1/linkage/pair accepts the code, Watch ID, and FCM token together. It is LAN-only, consumes the code once, and returns a cryptographically random 256-bit bearer credential exactly once.
+- POST /api/v1/linkage/update requires the bearer credential and rotates it after a successful update. The previous credential is immediately invalidated.
+- GET /api/v1/linkage/status requires the bearer credential. Responses expose only the hashed Network ID, version, and timestamp; never the Watch ID or FCM token.
+- Credentials are stored as SHA-256 hashes in memory. FCM token remains in memory only and is never included in API responses or application logs.
+- API requests are capped at 16 KiB; unknown JSON fields and trailing JSON values are rejected. Per-IP rate limits, exact Origin allowlisting, and Cache-Control: no-store are enforced. CORS is not treated as authentication.
+- Set WEBAPP_ALLOWED_ORIGINS to the exact comma-separated HTTPS origins used by the future WebApp. Wildcard origins are ignored.
+- For LAN access, configure API_LISTEN_ADDR=0.0.0.0:8080, AGENT_TLS_CERT_FILE, and AGENT_TLS_KEY_FILE. The certificate must have a SAN matching the hostname/IP used by the phone and must be trusted by that phone's browser. Without TLS files, the API binds to loopback only; it refuses plaintext exposure on LAN/WAN.
+- A self-signed certificate that the phone browser does not trust is not sufficient. Certificate issuance/trust provisioning and the phone browser's Private Network Access behavior still need end-to-end validation before declaring first-time LAN pairing production-ready.
+- The API currently implements pairing, authenticated linkage replacement, and linkage status. P2P activation by Watch-ID group and authenticated WebApp status/agent/network read endpoints are the next integration steps; do not treat the API as the finished WebApp transport yet.
+
 ## NAT traversal and relay fallback
 - libp2p hole punching is enabled for direct NAT-traversed peer connections.
 - Optional Circuit Relay v2 fallback candidates are configured with `P2P_RELAY_MULTIADDRS`, a comma-separated list of complete public relay multiaddresses ending in `/p2p/<peer-id>`.
