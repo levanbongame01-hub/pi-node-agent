@@ -81,17 +81,20 @@ func zero(b []byte) { for i:=range b { b[i]=0 } }
 func main() {
 	id,signingKey,err:=buildIdentity(); if err!=nil { log.Fatal(err) }; defer zero(signingKey)
 	ctx,cancel:=context.WithCancel(context.Background()); defer cancel()
+	linkageManager:=linkage.NewManager()
+	pairingCode,pairingExpires,pairingErr:=linkageManager.NewPairingCode(time.Now())
+	if pairingErr!=nil { log.Fatalf("create initial pairing code: %v",pairingErr) }
+	log.Printf("LOCAL PAIRING CODE: %s (expires %s; do not share publicly)",pairingCode,pairingExpires.UTC().Format(time.RFC3339))
+
 	var networkMu sync.RWMutex
 	var p2pNet *p2p.Network
 	activeNetworkID:=""
 	desiredNetworkID:=""
-	desiredGroupToken:=""
 	activateGroup:=func(networkID, fcmToken string) {
 		networkMu.Lock()
 		defer networkMu.Unlock()
 		if networkID=="" { return }
 		desiredNetworkID=networkID
-		desiredGroupToken=fcmToken
 		if p2pNet!=nil && activeNetworkID==networkID { return }
 		if p2pNet!=nil { _=p2pNet.Close(); p2pNet=nil }
 		next,err:=p2p.StartInGroup(ctx,id.AgentID,signingKey,networkID,fcmToken)
@@ -107,8 +110,8 @@ func main() {
 			select {
 			case <-ctx.Done(): return
 			case <-ticker.C:
-				networkMu.RLock(); current:=p2pNet; desired:=desiredNetworkID; token:=desiredGroupToken; networkMu.RUnlock()
-				if current==nil { if desired!="" && token!="" { activateGroup(desired,token) }; continue }
+				networkMu.RLock(); current:=p2pNet; desired:=desiredNetworkID; networkMu.RUnlock()
+				if current==nil { if desired!="" { activateGroup(desired,linkageManager.FCMToken()) }; continue }
 				percent,err:=system.ReadRAMUsagePercent()
 				if err!=nil { current.UpdateLocalStatus(nil) } else { current.UpdateLocalStatus(&percent) }
 				current.UpdateLocalPiNodeStatus(pinode.Discover(ctx))
@@ -118,10 +121,6 @@ func main() {
 
 	port:=strings.TrimSpace(os.Getenv("PORT")); if port=="" { port="8080" }
 	apiAddr:=strings.TrimSpace(os.Getenv("API_LISTEN_ADDR")); if apiAddr=="" { apiAddr="127.0.0.1:"+port }
-	linkageManager:=linkage.NewManager()
-	pairingCode,pairingExpires,pairingErr:=linkageManager.NewPairingCode(time.Now())
-	if pairingErr!=nil { log.Fatalf("create initial pairing code: %v",pairingErr) }
-	log.Printf("LOCAL PAIRING CODE: %s (expires %s; do not share publicly)",pairingCode,pairingExpires.UTC().Format(time.RFC3339))
 	allowedOrigins:=[]string{}
 	for _, origin:=range strings.Split(os.Getenv("WEBAPP_ALLOWED_ORIGINS"),",") { if strings.TrimSpace(origin)!="" { allowedOrigins=append(allowedOrigins,strings.TrimSpace(origin)) } }
 	apiHooks:=linkage.APIHooks{
