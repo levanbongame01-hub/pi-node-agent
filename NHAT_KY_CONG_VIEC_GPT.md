@@ -44,3 +44,13 @@
 - Không tự đặt địa chỉ relay giả định. Hệ thống triển khai phải cấp và giám sát relay công khai đáng tin cậy.
 - Ghi rõ bootstrap peer chỉ là điểm khởi đầu kết nối, không mặc định là relay.
 - API WebApp, bảo mật TLS cho ghép nối, xác thực nhóm theo Watch ID và kiểm thử NAT thực tế vẫn chưa hoàn tất; không tuyên bố luồng WebApp từ xa đã sẵn sàng production.
+
+## 2026-12-31 — API liên kết WebApp có xác thực và TLS fail-closed
+- Thêm API tạo mã ghép nối 8 chữ số, TTL 5 phút; endpoint ghép nối chỉ nhận kết nối từ IP LAN/private và có giới hạn tần suất.
+- Ghép nối nhận Watch ID + FCM Token đồng thời; mã chỉ dùng một lần, trả credential ngẫu nhiên 256-bit một lần cho WebApp.
+- Credential chỉ lưu hash SHA-256 trong RAM; API cập nhật yêu cầu Bearer credential và tự xoay credential sau mỗi lần cập nhật hợp lệ, credential cũ mất hiệu lực.
+- API trạng thái liên kết chỉ trả NetworkID, version, timestamp; không trả Watch ID hoặc FCM Token. Không ghi token vào log.
+- Áp giới hạn body 16 KiB, từ chối JSON có field lạ hoặc dữ liệu nối thêm, giới hạn tần suất theo IP, exact Origin allowlist và Cache-Control no-store.
+- Tích hợp API vào tiến trình Agent. Mặc định chỉ bind loopback khi không có TLS; từ chối bind LAN/WAN bằng HTTP. Khi mở LAN phải cấu hình certificate/key có SAN đúng và được trình duyệt điện thoại tin cậy.
+- Cập nhật README. Chưa tuyên bố hoàn tất pairing production: việc cấp phát/trust certificate trên điện thoại và Private Network Access cần kiểm thử thực tế; P2P theo Watch ID và API đọc trạng thái Agent/WebApp còn ở bước tiếp theo.
+
