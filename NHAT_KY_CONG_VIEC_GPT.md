@@ -88,3 +88,8 @@
 - Thay HMAC phụ thuộc FCM Token bằng chữ ký Ed25519 từ khóa riêng định danh của Agent; bên nhận kiểm tra bằng public key gắn với PeerID publisher đã được libp2p xác thực.
 - Thay đổi FCM Token không khởi động lại P2P hoặc ảnh hưởng xác thực Agent-Agent; FCM Token dành riêng cho thông báo đẩy đến WebApp.
 - Bổ sung kiểm thử chữ ký hợp lệ, chữ ký sai public key và loại bỏ kiểm thử xác thực phụ thuộc FCM Token.
+
+## 2026-12-31 — Sửa lỗi chữ ký hàm khởi tạo P2P
+- CI phát hiện `StartInGroup` trả về `(*Network, error)` ở các nhánh xử lý nhưng chữ ký hàm chưa khai báo kiểu trả về.
+- Cập nhật chữ ký hàm thành `(*Network, error)` để khớp với luồng khởi tạo và xử lý lỗi hiện có.
+- Chờ CI chạy lại để xác nhận test, vet, build và Docker build.
