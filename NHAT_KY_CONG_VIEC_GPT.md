@@ -112,6 +112,6 @@
 
 
 ## 2026-12-31 — Gia cố kiểm thử và tính đối xứng của chống kết nối P2P trùng
-- CI lượt đầu phát hiện bài test dial đồng thời giả định cả hai TLS handshake phải thành công; libp2p có thể từ chối một hoặc cả hai handshake đua nhau. Điều kiện kiểm thử được sửa: bảo đảm có ít nhất một kết nối hợp lệ trước khi kiểm tra số kết nối còn lại.
+- CI cho thấy hai dial mới đồng thời có thể va chạm ở TLS handshake và tạo dial backoff, nên không phù hợp làm bài test ổn định cho invariant. Bài test được đổi thành thiết lập một kết nối hợp lệ trước, sau đó gửi yêu cầu Connect đồng thời từ cả hai phía và xác nhận không phát sinh kết nối vật lý thứ hai.
 - Quy tắc chọn kết nối trùng được gia cố: nếu hướng kết nối ưu tiên bằng nhau, hai đầu so sánh khóa tạo từ cặp multiaddress local/remote đã sắp xếp, để cùng chọn một kết nối vật lý thay vì dựa vào connection ID cục bộ.
 - Đang chờ CI đa nền tảng, race detector và Docker build xác nhận lại thay đổi.
