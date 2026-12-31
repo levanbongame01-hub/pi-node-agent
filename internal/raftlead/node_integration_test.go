@@ -21,7 +21,7 @@ type integrationAgent struct {
 
 func startIntegrationHost(t *testing.T, id string) host.Host {
 	t.Helper()
-	_, key, err := crypto.GenerateEd25519Key(rand.Reader)
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
 	if err != nil {
 		t.Fatalf("generate identity for %s: %v", id, err)
 	}
