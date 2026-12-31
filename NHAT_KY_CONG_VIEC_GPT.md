@@ -27,3 +27,13 @@
 - **Kết quả xác nhận:** GitHub Actions run 52998433285 hoàn tất SUCCESS cả 4 job: Ubuntu, Windows, Linux Race Detector và Docker image build. Kiểm thử restart một follower với cùng durable data directory và khôi phục/catch-up committed priority order đã PASS CI.
 - Giới hạn: đây là restart một Agent trong cluster ba Agent trên loopback với cùng thư mục lưu trữ; chưa kiểm thử toàn cụm restart, mất/khôi phục ổ đĩa, partition thực tế hoặc NAT/Internet.
 - Bước tiếp theo: bổ sung kiểm thử network partition ba Agent, chứng minh phía có đa số voter vẫn có thể bầu/commit, phía thiểu số không thể xác minh quyền leader/commit; sau khi nối mạng lại phải hội tụ về một leader và trạng thái commit nhất quán.
+
+
+## 2027-01-01 — Bổ sung kiểm thử partition 2/1 và thiết kế phục hồi thành viên
+- Thêm `internal/raftlead/partition_integration_test.go` trên `main`, commit `aa280b868ac636f5359e9b9e9edf836db8bd407b`.
+- Bài test tạo ba Agent libp2p, ban đầu kết nối nhóm đa số 2 Agent và cô lập Agent thứ ba; kiểm tra nhóm 2/3 bầu được Leader và commit, Agent thiểu số không VerifyLeadership/không tự thành Leader; sau khi nối lại phải hội tụ cùng Leader và nhận lại trạng thái đã commit.
+- GitHub Actions run 53009348629 đã được tạo cho commit trên; trạng thái ban đầu QUEUED. Chưa ghi nhận test PASS cho đến khi đủ bốn job hoàn tất.
+- Thêm `docs/CLUSTER_MEMBERSHIP_RECOVERY_DESIGN.md` (commit `72658bc2063a047d6882c2e438b1c69e6b1f1fc3`) mô tả heartbeat 48 giờ, ngưỡng hơn 50% thành viên inactive để kích hoạt workflow tái cấu trúc, quorum danh nghĩa tách biệt quorum Raft, quy tắc dự bị ID nhỏ nhất, WebApp lease/fencing, Recovery Epoch và xử lý Agent cũ quay lại.
+- Cập nhật `docs/RAFT_LEADERSHIP_DESIGN.md` (commit `00ec90e9ed97f0f617ddf1ffefb5a2eeff09eabb`) để phản ánh thứ tự quyền đại diện/dự bị mới và liên kết thiết kế phục hồi.
+- Giới hạn an toàn được ghi rõ: nếu quorum voter Raft hiện hành không còn, heartbeat 48 giờ không đủ chứng minh các Agent vắng mặt đã bị xóa vĩnh viễn thay vì đang bị phân vùng. Vì vậy không tự giảm quorum; cần Recovery Authority và cơ chế fencing epoch được thiết kế trước khi cho phép phục hồi không có quorum.
+- Chưa triển khai dynamic membership, heartbeat roster runtime, backup readiness/lease, Recovery Authority hoặc WebApp fencing; chưa xem hệ thống production-ready.
