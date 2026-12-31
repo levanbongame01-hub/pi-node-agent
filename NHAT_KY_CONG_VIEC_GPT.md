@@ -44,3 +44,12 @@
 - Nguyên nhân trực tiếp của kịch bản test: chỉ tạo lại đường kết nối B-C, trong khi Raft transport dùng kết nối trực tiếp từng peer, không có multi-hop forwarding. Do đó đường A-C vẫn chưa được phục hồi và bài test chưa tạo lại full mesh cần thiết.
 - Cập nhật `partition_integration_test.go` để kết nối cả B-C và A-C sau khi heal; bổ sung kiểm tra Agent thiểu số không thể commit entry trong lúc bị cô lập.
 - Commit sửa test: `5d1bb7256b2e3af5128bc447c3da3c311b40c087`. CI run 53009830647 đang chạy; chưa xác nhận PASS.
+
+
+## 2027-01-01 — CI PASS kiểm thử partition 2/1 và healing
+- Sau khi sửa test để khôi phục cả hai đường trực tiếp B-C và A-C, GitHub Actions run `53009830647` cho commit `5d1bb7256b2e3af5128bc447c3da3c311b40c087` hoàn tất SUCCESS cả 4/4 job: Ubuntu cross-platform tests, Windows cross-platform tests, Linux race detector và Docker image build.
+- Bài test xác nhận nhóm đa số 2/3 bầu được một Leader và commit; Agent thiểu số 1/3 không VerifyLeadership, không trở thành Leader và không commit được; sau khi khôi phục full direct peer mesh, cả ba Agent hội tụ về cùng Leader và cùng committed priority order.
+- Đây là kiểm thử libp2p loopback có mô phỏng partition ban đầu và healing; chưa phải kiểm thử NAT/Internet hoặc phân vùng mạng thực tế.
+- Cập nhật `docs/RAFT_LEADERSHIP_DESIGN.md` (commit `e9797c8d371afb98abed0932f7f308f057111f79`) và `docs/CLUSTER_MEMBERSHIP_RECOVERY_DESIGN.md` (commit `53ab0652af8c79ed8fce3c0ed9ea24bdd7bbb477`) để ghi nhận kết quả CI PASS.
+- Cả hai nhật ký trên main được cập nhật ngay sau khi có kết quả PASS.
+- Phần tiếp theo: thiết kế và kiểm thử dynamic voter membership/joint consensus, sau đó heartbeat activity roster 48 giờ, backup readiness/selection và WebApp lease/fencing. Chưa triển khai tự động tái cấu trúc thành viên ở runtime.
