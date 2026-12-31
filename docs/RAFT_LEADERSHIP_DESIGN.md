@@ -78,7 +78,7 @@ The local AgentID is available from the authenticated `/identity` endpoint. The 
 - SWIM failure detection integration.
 - WebApp notification authorization/fencing and stale-term/duplicate-event rejection at the WebApp boundary.
 - Full multi-node tests for two-node quorum loss, three-node majority partitions, simultaneous bootstrap, full-cluster restart, and disk recovery.
-- Successful GitHub Actions confirmation for this implementation slice.
+- CI run 52994934304: Ubuntu tests/vet/build, Linux race detector, and Docker image build passed. Windows cross-platform test job is still in progress; do not call the full matrix green yet.
 
 Do not use this first slice as a production-ready cluster until the remaining items and CI tests are complete.
 
