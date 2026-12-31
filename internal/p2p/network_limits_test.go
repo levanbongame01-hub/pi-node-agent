@@ -96,11 +96,16 @@ func TestAuthenticatedStatusRejectsPayloadTampering(t *testing.T) {
 }
 
 
-func TestSimultaneousDialDoesNotLeaveDuplicatePeerConnections(t *testing.T) {
+func TestConcurrentConnectRequestsDoNotCreateDuplicatePeerConnections(t *testing.T) {
 	a := newTCPTestHost(t)
 	b := newTCPTestHost(t)
 	defer a.Close()
 	defer b.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	err := a.Connect(ctx, peer.AddrInfo{ID:b.ID(), Addrs:b.Addrs()})
+	cancel()
+	if err != nil { t.Fatalf("initial connect: %v", err) }
 
 	start := make(chan struct{})
 	results := make(chan error, 2)
@@ -113,15 +118,7 @@ func TestSimultaneousDialDoesNotLeaveDuplicatePeerConnections(t *testing.T) {
 		}(pair.from, pair.to)
 	}
 	close(start)
-	// libp2p may reject both racing TLS handshakes. Drain both outcomes,
-	// then ensure a usable connection exists before asserting the invariant.
-	for i:=0;i<2;i++ { <-results }
-	if len(a.Network().ConnsToPeer(b.ID())) == 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := a.Connect(ctx, peer.AddrInfo{ID:b.ID(), Addrs:b.Addrs()})
-		cancel()
-		if err != nil { t.Fatalf("establish fallback connection: %v", err) }
-	}
+	for i:=0;i<2;i++ { if err:=<-results; err!=nil { t.Fatalf("concurrent connect request failed: %v",err) } }
 
 	na := &Network{host:a}
 	nb := &Network{host:b}
