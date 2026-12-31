@@ -145,13 +145,22 @@ func main() {
 		},
 	}
 	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins,apiHooks))
+
+	authLocalAPI:=func(r *http.Request) bool {
+		const prefix="Bearer "
+		value:=r.Header.Get("Authorization")
+		if !strings.HasPrefix(value,prefix) { return false }
+		return linkageManager.AuthenticateCredential(strings.TrimSpace(strings.TrimPrefix(value,prefix)))
+	}
 	http.HandleFunc("/healthz",func(w http.ResponseWriter,r *http.Request) { w.Header().Set("Content-Type","application/json"); _,_=w.Write([]byte(`{"status":"ok"}`)) })
 	http.HandleFunc("/identity",func(w http.ResponseWriter,r *http.Request) {
 		if r.Method!=http.MethodGet { http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+		if !authLocalAPI(r) { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
 		w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(id)
 	})
 	http.HandleFunc("/p2p/status",func(w http.ResponseWriter,r *http.Request) {
 		if r.Method!=http.MethodGet { http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+		if !authLocalAPI(r) { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
 		w.Header().Set("Content-Type","application/json")
 		networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
 		if current==nil { _=json.NewEncoder(w).Encode(map[string]any{"linked":false,"agents":[]any{}}); return }
