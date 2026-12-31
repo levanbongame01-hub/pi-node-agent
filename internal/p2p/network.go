@@ -1,0 +1,184 @@
+package p2p
+
+import (\n\t"crypto/ed25519"
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/p2p/discovery/mdns"
+	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
+	pubsub "github.com/libp2p/go-libp2p-pubsub"
+)
+
+const (
+	topicName = "pi-node-agent/status/v1"
+	rendezvous = "pi-node-agent-network-v1"
+	maxInbound = 8
+	maxOutbound = 8
+)
+
+type Status struct {
+	AgentID string `json:"agent_id"`
+	PeerID string `json:"peer_id"`
+	State string `json:"state"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type discoveryNotifee struct { h host.Host }
+func (n *discoveryNotifee) HandlePeerFound(info peer.AddrInfo) {
+	if info.ID == n.h.ID() { return }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := n.h.Connect(ctx, info); err != nil { log.Printf("p2p discovery connect: %v", err) }
+}
+
+type Network struct {
+	host host.Host
+	topic *pubsub.Topic
+	sub *pubsub.Subscription
+	agentID string
+	mu sync.RWMutex
+	states map[string]Status
+	cancel context.CancelFunc
+}
+
+func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey) (*Network, error) {
+	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
+	if err != nil { return nil, err }
+	ctx, cancel := context.WithCancel(parent)
+	h, err := libp2p.New(libp2p.Identity(key))
+	if err != nil { cancel(); return nil, err }
+
+	n := &Network{host:h, agentID:agentID, states:make(map[string]Status), cancel:cancel}
+	n.states[agentID] = Status{AgentID:agentID, PeerID:h.ID().String(), State:"online", UpdatedAt:time.Now().UTC()}
+
+	kad, err := dht.New(ctx, h, dht.Mode(dht.ModeAuto))
+	if err != nil { h.Close(); cancel(); return nil, err }
+	if err = kad.Bootstrap(ctx); err != nil { log.Printf("p2p DHT bootstrap: %v", err) }
+
+	ps, err := pubsub.NewGossipSub(ctx, h)
+	if err != nil { kad.Close(); h.Close(); cancel(); return nil, err }
+	topic, err := ps.Join(topicName)
+	if err != nil { kad.Close(); h.Close(); cancel(); return nil, err }
+	sub, err := topic.Subscribe()
+	if err != nil { topic.Close(); kad.Close(); h.Close(); cancel(); return nil, err }
+	n.topic, n.sub = topic, sub
+
+	mdnsService := mdns.NewMdnsService(h, rendezvous, &discoveryNotifee{h:h})
+	if err := mdnsService.Start(); err != nil { log.Printf("p2p mDNS unavailable: %v", err) }
+
+	// Optional bootstrap multiaddresses allow discovery beyond the local network.
+	if raw := strings.TrimSpace(os.Getenv("P2P_BOOTSTRAP")); raw != "" {
+		for _, addr := range strings.Split(raw, ",") {
+			info, e := peer.AddrInfoFromString(strings.TrimSpace(addr))
+			if e != nil { log.Printf("invalid P2P_BOOTSTRAP address: %v", e); continue }
+			go func(pi peer.AddrInfo) {
+				c, done := context.WithTimeout(ctx, 15*time.Second); defer done()
+				if e := h.Connect(c, pi); e != nil { log.Printf("bootstrap connect: %v", e) }
+			}(*info)
+		}
+	}
+
+	go n.receive(ctx)
+	go n.maintain(ctx)
+	go n.publishLoop(ctx)
+	_ = kad
+	return n, nil
+}
+
+func (n *Network) receive(ctx context.Context) {
+	for {
+		msg, err := n.sub.Next(ctx)
+		if err != nil { return }
+		var s Status
+		if err := json.Unmarshal(msg.Data, &s); err != nil || s.AgentID == "" || s.PeerID == "" { continue }
+		// Bind the advertised PeerID to the authenticated libp2p sender.
+		if msg.ReceivedFrom.String() != s.PeerID { continue }
+		if s.UpdatedAt.After(time.Now().Add(2*time.Minute)) || time.Since(s.UpdatedAt) > 2*time.Minute { continue }
+		n.mu.Lock()
+		old, ok := n.states[s.AgentID]
+		if !ok || s.UpdatedAt.After(old.UpdatedAt) { n.states[s.AgentID] = s }
+		n.mu.Unlock()
+	}
+}
+
+func (n *Network) publishLoop(ctx context.Context) {
+	t := time.NewTicker(15*time.Second); defer t.Stop()
+	for {
+		n.publishState("online")
+		select { case <-ctx.Done(): return; case <-t.C: }
+	}
+}
+
+func (n *Network) publishState(state string) {
+	s := Status{AgentID:n.agentID, PeerID:n.host.ID().String(), State:state, UpdatedAt:time.Now().UTC()}
+	b, err := json.Marshal(s); if err != nil { return }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second); defer cancel()
+	if err := n.topic.Publish(ctx, b); err != nil { log.Printf("p2p publish status: %v", err) }
+}
+
+func (n *Network) maintain(ctx context.Context) {
+	t := time.NewTicker(10*time.Second); defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done(): return
+		case <-t.C:
+			n.enforceConnectionCaps()
+		}
+	}
+}
+
+func (n *Network) enforceConnectionCaps() {
+	var inbound, outbound []network.Conn
+	for _, c := range n.host.Network().Conns() {
+		if c.Stat().Direction == network.DirInbound { inbound = append(inbound,c) } else if c.Stat().Direction == network.DirOutbound { outbound = append(outbound,c) }
+	}
+	closeExcess := func(conns []network.Conn, limit int) {
+		for _, c := range conns[limit:] { _ = c.Close() }
+	}
+	closeExcess(inbound, maxInbound)
+	closeExcess(outbound, maxOutbound)
+}
+
+func (n *Network) PeerID() string { return n.host.ID().String() }\n\nfunc (n *Network) Snapshot() []Status {
+	n.mu.RLock(); defer n.mu.RUnlock()
+	out := make([]Status,0,len(n.states))
+	now := time.Now()
+	for _, s := range n.states {
+		if s.AgentID == n.agentID || now.Sub(s.UpdatedAt) <= 45*time.Second { out = append(out,s) }
+	}
+	return out
+}
+
+// Representative returns the lexicographically smallest live AgentID in the
+// locally observed membership view. It is a deterministic local choice, not
+// a quorum election; deployments needing partition-safe leadership need a
+// membership/consensus protocol.
+func (n *Network) Representative() string {
+	states := n.Snapshot()
+	if len(states)==0 { return n.agentID }
+	leader := states[0].AgentID
+	for _, s := range states[1:] { if s.AgentID < leader { leader = s.AgentID } }
+	return leader
+}
+
+func (n *Network) IsRepresentative() bool { return n.Representative() == n.agentID }
+
+func (n *Network) Close() error {
+	if n.cancel != nil { n.cancel() }
+	if n.sub != nil { n.sub.Cancel() }
+	if n.topic != nil { _ = n.topic.Close() }
+	if n.host != nil { return n.host.Close() }
+	return errors.New("p2p network not initialized")
+}
