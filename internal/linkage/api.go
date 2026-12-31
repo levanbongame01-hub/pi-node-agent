@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +20,14 @@ type API struct {
 	mu sync.Mutex
 	limits map[string]rateWindow
 	now func() time.Time
-	onLinked func(string)
+	hooks APIHooks
+}
+
+type APIHooks struct {
+	OnLinked func(string)
+	Status func() any
+	Agents func() []any
+	Network func() any
 }
 
 type rateWindow struct {
@@ -50,7 +58,7 @@ type apiResponse struct {
 	Linked bool `json:"linked"`
 }
 
-func NewAPI(manager *Manager, allowedOrigins []string, callbacks ...func(string)) http.Handler {
+func NewAPI(manager *Manager, allowedOrigins []string, hooks ...APIHooks) http.Handler {
 	originSet := make(map[string]struct{}, len(allowedOrigins))
 	for _, origin := range allowedOrigins {
 		origin = strings.TrimRight(strings.TrimSpace(origin), "/")
@@ -59,7 +67,7 @@ func NewAPI(manager *Manager, allowedOrigins []string, callbacks ...func(string)
 		}
 	}
 	api := &API{manager: manager, origins: originSet, limits: make(map[string]rateWindow), now: time.Now}
-	if len(callbacks) > 0 { api.onLinked = callbacks[0] }
+	if len(hooks) > 0 { api.hooks = hooks[0] }
 	return api
 }
 
@@ -138,7 +146,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeAPI(w, status, apiResponse{Error: "pairing rejected"})
 			return
 		}
-		if a.onLinked != nil { a.onLinked(snapshot.NetworkID) }
+		if a.hooks.OnLinked != nil { a.hooks.OnLinked(snapshot.NetworkID) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: credential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
 	case "/api/v1/linkage/update":
 		if r.Method != http.MethodPost {
@@ -165,6 +173,43 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if a.onLinked != nil { a.onLinked(snapshot.NetworkID) }
 		writeAPI(w, http.StatusOK, apiResponse{OK: true, Credential: nextCredential, NetworkID: snapshot.NetworkID, Version: snapshot.Version, UpdatedAt: snapshot.UpdatedAt, Linked: snapshot.Linked})
+	case "/api/v1/status", "/api/v1/agents", "/api/v1/network":
+		if r.Method != http.MethodGet {
+			methodNotAllowed(w)
+			return
+		}
+		credential, ok := bearer(r)
+		if !ok || !a.manager.AuthenticateCredential(credential) {
+			writeAPI(w, http.StatusUnauthorized, apiResponse{Error: "unauthorized"})
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v1/status":
+			var value any
+			if a.hooks.Status != nil { value = a.hooks.Status() }
+			writeLimitedJSON(w, map[string]any{"ok": true, "status": value})
+		case "/api/v1/network":
+			var value any
+			if a.hooks.Network != nil { value = a.hooks.Network() }
+			writeLimitedJSON(w, map[string]any{"ok": true, "network": value})
+		case "/api/v1/agents":
+			all := []any{}
+			if a.hooks.Agents != nil { all = a.hooks.Agents() }
+			offset, err1 := strconv.Atoi(r.URL.Query().Get("offset"))
+			limit, err2 := strconv.Atoi(r.URL.Query().Get("limit"))
+			if r.URL.Query().Get("offset") == "" { offset = 0 }
+			if r.URL.Query().Get("limit") == "" { limit = 32 }
+			if err1 != nil || err2 != nil || offset < 0 || offset > len(all) || limit < 1 || limit > 32 {
+				writeAPI(w, http.StatusBadRequest, apiResponse{Error: "invalid pagination"})
+				return
+			}
+			end := offset + limit
+			if end > len(all) { end = len(all) }
+			var next any
+			if end < len(all) { next = end }
+			writeLimitedJSON(w, map[string]any{"ok": true, "agents": all[offset:end], "offset": offset, "next_offset": next})
+		}
+		return
 	case "/api/v1/linkage/status":
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)
@@ -240,6 +285,21 @@ func decodeAPI(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+func writeLimitedJSON(w http.ResponseWriter, value any) {
+	body, err := json.Marshal(value)
+	if err != nil {
+		writeAPI(w, http.StatusInternalServerError, apiResponse{Error: "could not encode response"})
+		return
+	}
+	if len(body) > maxAPIMessageBytes {
+		writeAPI(w, http.StatusRequestEntityTooLarge, apiResponse{Error: "response exceeds 16 KiB; request a smaller page"})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(append(body, '\n'))
 }
 
 func writeAPI(w http.ResponseWriter, status int, response apiResponse) {
