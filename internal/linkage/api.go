@@ -97,8 +97,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			methodNotAllowed(w)
 			return
 		}
-		if !isPrivateIP(ip) {
-			writeAPI(w, http.StatusForbidden, apiResponse{Error: "initial pairing is LAN-only"})
+		if !isLoopbackIP(ip) {
+			writeAPI(w, http.StatusForbidden, apiResponse{Error: "pairing code generation is local-control only"})
 			return
 		}
 		if !a.allow(ip+":pairing-code", 3, time.Minute) {
@@ -201,6 +201,11 @@ func clientIP(r *http.Request) string {
 func isPrivateIP(raw string) bool {
 	ip := net.ParseIP(raw)
 	return ip != nil && (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast())
+}
+
+func isLoopbackIP(raw string) bool {
+	ip := net.ParseIP(raw)
+	return ip != nil && ip.IsLoopback()
 }
 
 func bearer(r *http.Request) (string, bool) {
