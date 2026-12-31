@@ -18,6 +18,7 @@ type API struct {
 	manager *Manager
 	origins map[string]struct{}
 	mu sync.Mutex
+	linkageMu sync.Mutex
 	limits map[string]rateWindow
 	now func() time.Time
 	hooks APIHooks
@@ -136,6 +137,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !decodeAPI(w, r, &req) {
 			return
 		}
+		a.linkageMu.Lock()
+		defer a.linkageMu.Unlock()
 		snapshot, credential, err := a.manager.ApplyPairingWithCredential(req.Code, req.WatchID, req.FCMToken, a.now())
 		if err != nil {
 			status := http.StatusUnauthorized
@@ -163,6 +166,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !decodeAPI(w, r, &req) {
 			return
 		}
+		a.linkageMu.Lock()
+		defer a.linkageMu.Unlock()
 		snapshot, nextCredential, err := a.manager.ReplaceAuthorized(credential, req.WatchID, req.FCMToken, a.now())
 		if err != nil {
 			status := http.StatusUnauthorized
@@ -235,6 +240,7 @@ func (a *API) allow(key string, limit int, window time.Duration) bool {
 	if len(a.limits) > 2048 {
 		for k, v := range a.limits { if now.Sub(v.start) > 2*time.Minute { delete(a.limits, k) } }
 	}
+	if _, exists := a.limits[key]; !exists && len(a.limits) >= 4096 { return false }
 	entry := a.limits[key]
 	if entry.start.IsZero() || now.Sub(entry.start) >= window || now.Before(entry.start) {
 		entry = rateWindow{start: now}
