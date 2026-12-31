@@ -25,3 +25,13 @@
 - Agent stale không còn khả năng được chọn, kể cả khi AgentID của nó đứng trước các Agent khác.
 - Nếu tất cả snapshot đều stale hoặc không có Agent fresh, trả về chuỗi rỗng để biểu thị hiện không có đại diện; không tự động chọn Agent cục bộ đã stale.
 - Bổ sung kiểm thử chọn Agent fresh có AgentID nhỏ nhất và kiểm thử trường hợp tất cả Agent đều stale.
+
+ 
+## 2026-12-31 — Nền tảng liên kết Watch ID và FCM Token phía Agent
+- Thêm package `internal/linkage` quản lý Watch ID và FCM Token dùng chung, tiếp nhận đồng thời sau khi mã ghép nối hợp lệ.
+- Mã ghép nối dùng nguồn ngẫu nhiên mật mã, gồm 8 chữ số, hết hạn sau 5 phút, chỉ dùng một lần và khóa sau 5 lần nhập sai.
+- Tạo NetworkID bằng SHA-256 từ Watch ID làm namespace định danh/tìm kiếm; NetworkID không phải bí mật xác thực và không chứng minh quyền thành viên.
+- FCM Token chỉ giữ trong RAM, không nằm trong Snapshot và không được đưa vào log hoặc GossipSub công khai.
+- Mỗi lần ghép nối/cập nhật hợp lệ tăng phiên bản; thay FCM Token nhưng giữ Watch ID không làm đổi NetworkID.
+- Bổ sung kiểm thử mã ghép nối, hết hạn, khóa thử sai, dùng một lần, cập nhật token và ổn định NetworkID.
+- Chưa triển khai API WebApp, lưu bền vững, xác thực nhóm peer, DHT/GossipSub theo NetworkID hoặc đồng bộ token qua toàn mạng; các phần này cần hoàn thiện ở bước tích hợp tiếp theo.

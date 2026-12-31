@@ -47,3 +47,12 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - A reachable peer port means only that TCP accepts a connection; it is not proof of healthy peers or a synced node.
 - The status is refreshed every 15 seconds, kept in RAM, and sent with the Agent's live P2P status. No historical status is stored.
 - Core HTTP status and peer count are not collected because the standard Pi Node host mapping does not expose the internal Core HTTP API (11626) or its peers endpoint.
+
+ 
+## WebApp linkage foundation (Agent-side)
+- The Agent-side linkage manager accepts the shared Watch ID and FCM token together after a one-time pairing code is presented.
+- Pairing codes are cryptographically generated, eight digits, expire after five minutes, are single-use, and lock after five failed attempts.
+- The network namespace is a SHA-256 digest of the Watch ID. It is a discovery label only, not proof of membership or an authentication secret.
+- FCM token is held in process memory and excluded from snapshots. It must never be logged or published in public GossipSub status messages.
+- Linkage version increments on each accepted initial pairing or replacement. Replacing the FCM token while keeping the Watch ID preserves the network namespace.
+- This commit adds the Agent-side core only. WebApp transport/API, persistent storage, authenticated peer-group handshake, group-scoped DHT/GossipSub activation, and whole-network secret rotation remain future integration work.

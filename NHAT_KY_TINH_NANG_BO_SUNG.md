@@ -20,3 +20,11 @@
 - Chỉ Agent có trạng thái fresh (cập nhật trong vòng 45 giây) mới đủ điều kiện làm đại diện.
 - Agent stale bị loại khỏi cuộc chọn; nếu không còn Agent fresh thì không có đại diện.
 - Bổ sung kiểm thử cho cả trường hợp có Agent stale xen kẽ và trường hợp toàn bộ Agent stale.
+
+ 
+## 2026-12-31 — Liên kết chung Watch ID + FCM Token
+- WebApp sẽ cung cấp Watch ID và FCM Token cùng lúc ở bước ghép nối ban đầu.
+- Agent có lõi quản lý liên kết dùng chung và mã ghép nối 8 chữ số một lần, TTL 5 phút, tối đa 5 lần thử sai.
+- NetworkID được băm từ Watch ID và giữ ổn định khi chỉ thay FCM Token.
+- FCM Token không xuất hiện trong snapshot chẩn đoán hoặc thông điệp GossipSub trạng thái công khai.
+- Kênh WebApp, kích hoạt discovery theo nhóm và đồng bộ thay đổi token toàn mạng chưa nằm trong phần triển khai này.
