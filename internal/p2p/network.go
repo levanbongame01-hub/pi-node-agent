@@ -3,9 +3,7 @@ package p2p
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -67,7 +65,7 @@ type Network struct {
 	agentID string
 	networkID string
 	rendezvous string
-	groupAuthKey [sha256.Size]byte
+	signingKey crypto.PrivKey
 	mu sync.RWMutex
 	states map[string]Status
 	cancel context.CancelFunc
@@ -94,32 +92,20 @@ func configuredRelayPeers() ([]peer.AddrInfo, error) {
 	return peers, nil
 }
 
-func deriveGroupAuthKey(networkID, fcmToken string) [sha256.Size]byte {
-	mac := hmac.New(sha256.New, []byte(fcmToken))
-	_, _ = mac.Write([]byte("pi-node-agent/group-auth/v1\x00" + networkID))
-	var key [sha256.Size]byte
-	copy(key[:], mac.Sum(nil))
-	return key
-}
-
 type signedStatus struct {
-	Status Status "json:\"status\""
-	MAC string "json:\"mac\""
+	Status Status `json:"status"`
+	Signature string `json:"signature"`
 }
-
-func decodeAuthenticatedStatus(data, key []byte) (Status, error) {
+func decodeAuthenticatedStatus(data []byte, publicKey crypto.PubKey) (Status, error) {
 	var envelope signedStatus
 	if err := json.Unmarshal(data, &envelope); err != nil { return Status{}, err }
 	envelope.Status.Freshness = ""
 	payload, err := json.Marshal(envelope.Status)
 	if err != nil { return Status{}, err }
-	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write(payload)
-	expected := mac.Sum(nil)
-	provided, err := hex.DecodeString(envelope.MAC)
-	if err != nil || len(provided) != len(expected) || subtle.ConstantTimeCompare(provided, expected) != 1 {
-		return Status{}, errors.New("invalid Watch-ID group authentication")
-	}
+	signature, err := hex.DecodeString(envelope.Signature)
+	if err != nil { return Status{}, errors.New("invalid Agent status signature") }
+	valid, err := publicKey.Verify(payload, signature)
+	if err != nil || !valid { return Status{}, errors.New("invalid Agent status signature") }
 	return envelope.Status, nil
 }
 
@@ -130,14 +116,12 @@ func groupNamespace(networkID string) string {
 
 // StartInGroup starts discovery and status gossip only inside the supplied
 // Watch-ID-derived NetworkID namespace. No global status topic is joined.
-func StartInGroup(parent context.Context, agentID string, privateKey ed25519.PrivateKey, networkID, fcmToken string) (*Network, error) {
+func StartInGroup(parent context.Context, agentID string, privateKey ed25519.PrivateKey, networkID string) {
 	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
 	if err != nil { return nil, err }
 	networkID = strings.TrimSpace(networkID)
 	if networkID == "" { return nil, errors.New("P2P group NetworkID is required") }
-	if strings.TrimSpace(fcmToken) == "" { return nil, errors.New("P2P group authentication token is required") }
 	groupTag := groupNamespace(networkID)
-	groupAuthKey := deriveGroupAuthKey(networkID, fcmToken)
 	topicName := topicNamePrefix + "/" + groupTag
 	rendezvous := rendezvousPrefix + "/" + groupTag
 	ctx, cancel := context.WithCancel(parent)
@@ -156,7 +140,7 @@ func StartInGroup(parent context.Context, agentID string, privateKey ed25519.Pri
 	h, err := libp2p.New(options...)
 	if err != nil { cancel(); return nil, err }
 
-	n := &Network{host:h, agentID:agentID, networkID:networkID, rendezvous:rendezvous, groupAuthKey:groupAuthKey, states:make(map[string]Status), cancel:cancel}
+	n := &Network{host:h, agentID:agentID, networkID:networkID, rendezvous:rendezvous, signingKey:key, states:make(map[string]Status), cancel:cancel}
 	n.states[agentID] = Status{AgentID:agentID, PeerID:h.ID().String(), State:"online", UpdatedAt:time.Now().UTC()}
 
 	kad, err := dht.New(ctx, h, dht.Mode(dht.ModeAuto))
@@ -227,7 +211,9 @@ func (n *Network) receive(ctx context.Context) {
 		msg, err := n.sub.Next(ctx)
 		if err != nil { return }
 		if len(msg.Data) > MaxMessageBytes { continue }
-		s, err := decodeAuthenticatedStatus(msg.Data, n.groupAuthKey[:])
+		publisherKey := n.host.Peerstore().PubKey(msg.GetFrom())
+		if publisherKey == nil { continue }
+		s, err := decodeAuthenticatedStatus(msg.Data, publisherKey)
 		if err != nil { continue }
 		// Freshness is computed by each receiver, never trusted from the wire.
 		s.Freshness = ""
@@ -285,13 +271,13 @@ func (n *Network) UpdateLocalPiNodeStatus(status pinode.Status) {
 	n.publishLocalState()
 }
 
-func encodeStatus(s Status, groupKey []byte) ([]byte, error) {
+func encodeStatus(s Status, signer crypto.PrivKey) ([]byte, error) {
 	s.Freshness = ""
 	payload, err := json.Marshal(s)
 	if err != nil { return nil, err }
-	mac := hmac.New(sha256.New, groupKey)
-	_, _ = mac.Write(payload)
-	b, err := json.Marshal(signedStatus{Status:s, MAC:hex.EncodeToString(mac.Sum(nil))})
+	signature, err := signer.Sign(payload)
+	if err != nil { return nil, err }
+	b, err := json.Marshal(signedStatus{Status:s, Signature:hex.EncodeToString(signature)})
 	if err != nil { return nil, err }
 	if len(b) > MaxMessageBytes {
 		return nil, fmt.Errorf("status message is %d bytes; maximum is %d", len(b), MaxMessageBytes)
@@ -303,7 +289,7 @@ func (n *Network) publishLocalState() {
 	n.mu.RLock()
 	s := n.states[n.agentID]
 	n.mu.RUnlock()
-	b, err := encodeStatus(s, n.groupAuthKey[:])
+	b, err := encodeStatus(s, n.signingKey)
 	if err != nil { log.Printf("p2p status not published: %v", err); return }
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -312,7 +298,7 @@ func (n *Network) publishLocalState() {
 
 func (n *Network) publishState(state string) {
 	s := Status{AgentID:n.agentID, PeerID:n.host.ID().String(), State:state, UpdatedAt:time.Now().UTC()}
-	b, err := encodeStatus(s, n.groupAuthKey[:])
+	b, err := encodeStatus(s, n.signingKey)
 	if err != nil { log.Printf("p2p status not published: %v", err); return }
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
