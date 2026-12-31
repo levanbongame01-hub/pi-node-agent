@@ -51,10 +51,9 @@ func NewManager() *Manager { return &Manager{} }
 // NewPairingCode creates a cryptographically random, one-time eight-digit code.
 // Only the hash is retained; plaintext is returned for local display.
 func (m *Manager) NewPairingCode(now time.Time) (string, time.Time, error) {
- var raw [4]byte
- if _, err := rand.Read(raw[:]); err != nil { return "", time.Time{}, fmt.Errorf("generate pairing code: %w", err) }
- value := binary.BigEndian.Uint32(raw[:]) % 100000000
- code := fmt.Sprintf("%08d", value)
+ value, err := rand.Int(rand.Reader, big.NewInt(100000000))
+ if err != nil { return "", time.Time{}, fmt.Errorf("generate pairing code: %w", err) }
+ code := fmt.Sprintf("%08d", value.Int64())
  hash := sha256.Sum256([]byte(code))
  expires := now.Add(PairingCodeTTL)
  m.mu.Lock()
