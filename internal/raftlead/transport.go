@@ -22,17 +22,19 @@ type streamLayer struct {
 	incoming chan net.Conn
 	closed chan struct{}
 	once sync.Once
+	allowedPeers map[peer.ID]struct{}
 }
 
-func newStreamLayer(h host.Host, group string) *streamLayer {
+func newStreamLayer(h host.Host, group string, allowed map[peer.ID]struct{}) *streamLayer {
 	p := raftStreamProtocol
 	if group != "" { p = protocol.ID(string(raftStreamProtocol) + "/" + group) }
-	s := &streamLayer{host:h, protocol:p, incoming:make(chan net.Conn,64), closed:make(chan struct{})}
+	s := &streamLayer{host:h, protocol:p, incoming:make(chan net.Conn,64), closed:make(chan struct{}), allowedPeers:allowed}
 	h.SetStreamHandler(p, s.handle)
 	return s
 }
 
 func (s *streamLayer) handle(stream network.Stream) {
+	if _, ok := s.allowedPeers[stream.Conn().RemotePeer()]; !ok { _ = stream.Reset(); return }
 	conn := &streamConn{Stream:stream}
 	select {
 	case s.incoming <- conn:
@@ -57,6 +59,7 @@ func (s *streamLayer) Addr() net.Addr { return peerAddr(s.host.ID().String()) }
 
 func (s *streamLayer) Dial(address raft.ServerAddress, timeout time.Duration) (net.Conn,error) {
 	id,err:=peer.Decode(string(address)); if err!=nil { return nil,fmt.Errorf("invalid Raft peer address: %w",err) }
+	if _,ok:=s.allowedPeers[id]; !ok { return nil,fmt.Errorf("Raft peer %s is not in the configured voter allowlist",id) }
 	ctx:=context.Background()
 	cancel:=func(){}
 	if timeout>0 { ctx,cancel=context.WithTimeout(ctx,timeout) }
