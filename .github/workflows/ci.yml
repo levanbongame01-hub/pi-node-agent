@@ -10,7 +10,34 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  test:
+    name: Cross-platform tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: true
+      - name: Format source
+        run: gofmt -w ./cmd ./internal
+      - name: Verify dependencies
+        run: go mod tidy -diff
+      - name: Test
+        run: go test ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build -trimpath ./cmd/agent
+
+  race:
+    name: Race detector (Linux)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -20,15 +47,14 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: true
-      - name: Format source for validation
-        run: gofmt -w ./cmd ./internal
-      - name: Download dependencies
-        run: go mod tidy
-      - name: Test
-        run: go test ./...
-      - name: Vet
-        run: go vet ./...
-      - name: Build
-        run: CGO_ENABLED=0 go build -trimpath ./cmd/agent
-      - name: Docker build
+      - name: Test with race detector
+        run: go test -race ./...
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build image
         run: docker build -t pi-node-agent:ci .
