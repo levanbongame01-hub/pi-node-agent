@@ -63,3 +63,8 @@
 ## 2026-12-31 — Bảo vệ endpoint chẩn đoán và xoay khóa nhóm
 - /identity và /p2p/status yêu cầu Bearer credential; /healthz chỉ tiết lộ tiến trình còn hoạt động.
 - FCM Token rotation làm đổi khóa HMAC P2P; Agent tái khởi động group với token mới và tự thử lại nếu khởi động tạm thời thất bại.
+
+## 2026-12-31 — Gia cố API và listener HTTPS
+- Rate limiter có trần bộ nhớ; pair/update được tuần tự hóa để tránh race khi đổi khóa nhóm.
+- Không còn hàm thay linkage không xác thực được export ra khỏi package.
+- HTTPS tối thiểu TLS 1.2; HTTP chỉ loopback, wildcard/plaintext bị chặn.
