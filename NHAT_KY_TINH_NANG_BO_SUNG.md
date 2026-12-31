@@ -36,3 +36,13 @@
 - AutoRelay chỉ được kích hoạt khi có relay candidate hợp lệ; không hard-code địa chỉ máy chủ bên ngoài.
 - Kết nối trực tiếp được ưu tiên; relay là phương án dự phòng và có thể được thay thế sau khi hole punching thành công.
 - Chưa coi WebApp remote API là hoàn thiện: API, TLS, xác thực Watch-ID group và kiểm thử end-to-end qua NAT còn là các hạng mục tiếp theo.
+
+## 2026-12-31 — API ghép nối và xác thực WebApp phía Agent
+- API tạo mã ghép nối LAN 8 chữ số, hiệu lực 5 phút, một lần; khóa sau 5 lần nhập sai.
+- WebApp gửi Watch ID và FCM Token cùng lúc; Agent cấp credential 256-bit độc lập, lưu hash trong RAM và chỉ trả credential một lần.
+- Mọi lần cập nhật liên kết cần Bearer credential; credential được xoay vòng khi cập nhật thành công.
+- FCM Token không được trả trong API status, không nằm trong snapshot P2P và không được ghi log.
+- API giới hạn mỗi body 16 KiB, exact CORS Origin allowlist, rate limit theo IP, không cache dữ liệu nhạy cảm.
+- API không cho phép plaintext bind ra LAN/WAN. HTTPS yêu cầu certificate có SAN phù hợp và được thiết bị điện thoại tin cậy; chưa coi tự ký certificate là giải pháp hoàn tất.
+- Phạm vi hiện tại mới gồm pairing, linkage update và linkage status; group-scoped P2P và các endpoint đọc trạng thái Agent/network sẽ triển khai tiếp.
+
