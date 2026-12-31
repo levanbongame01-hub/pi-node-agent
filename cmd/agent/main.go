@@ -90,21 +90,18 @@ func main() {
 	var networkMu sync.RWMutex
 	var p2pNet *p2p.Network
 	activeNetworkID:=""
-	var activeGroupTokenHash [sha256.Size]byte
 	desiredNetworkID:=""
-	activateGroup:=func(networkID, fcmToken string) {
+	activateGroup:=func(networkID, _ string) {
 		networkMu.Lock()
 		defer networkMu.Unlock()
 		if networkID=="" { return }
 		desiredNetworkID=networkID
-		tokenHash:=sha256.Sum256([]byte(fcmToken))
-		if p2pNet!=nil && activeNetworkID==networkID && activeGroupTokenHash==tokenHash { return }
+		if p2pNet!=nil && activeNetworkID==networkID { return }
 		if p2pNet!=nil { _=p2pNet.Close(); p2pNet=nil }
-		next,err:=p2p.StartInGroup(ctx,id.AgentID,signingKey,networkID,fcmToken)
-		if err!=nil { activeNetworkID=""; activeGroupTokenHash=[sha256.Size]byte{}; log.Printf("start Watch-ID P2P group: %v",err); return }
+		next,err:=p2p.StartInGroup(ctx,id.AgentID,signingKey,networkID)
+		if err!=nil { activeNetworkID=""; log.Printf("start Watch-ID P2P group: %v",err); return }
 		p2pNet=next
 		activeNetworkID=networkID
-		activeGroupTokenHash=tokenHash
 		log.Printf("Agent joined isolated Watch-ID P2P group %s; peer %s",networkID,next.PeerID())
 	}
 	defer func(){ networkMu.Lock(); defer networkMu.Unlock(); if p2pNet!=nil { _=p2pNet.Close() } }()
