@@ -41,6 +41,8 @@ type Manager struct {
  codeActive bool
  watchID string
  fcmToken string
+ credentialHash [sha256.Size]byte
+ credentialActive bool
  networkID string
  version uint64
  updatedAt time.Time
@@ -62,23 +64,32 @@ func (m *Manager) NewPairingCode(now time.Time) (string, time.Time, error) {
  return code, expires, nil
 }
 
-// ApplyPairing consumes the current code and installs both shared WebApp values.
+// ApplyPairing preserves the core-only API for internal tests and callers.
 func (m *Manager) ApplyPairing(code, watchID, fcmToken string, now time.Time) (Snapshot, error) {
+ snapshot, _, err := m.ApplyPairingWithCredential(code, watchID, fcmToken, now)
+ return snapshot, err
+}
+
+// ApplyPairingWithCredential consumes the one-time code and returns a random bearer credential once.
+func (m *Manager) ApplyPairingWithCredential(code, watchID, fcmToken string, now time.Time) (Snapshot, string, error) {
  watchID, fcmToken = strings.TrimSpace(watchID), strings.TrimSpace(fcmToken)
- if watchID == "" || fcmToken == "" { return Snapshot{}, ErrInvalidLinkage }
+ if watchID == "" || fcmToken == "" { return Snapshot{}, "", ErrInvalidLinkage }
  m.mu.Lock()
  defer m.mu.Unlock()
- if !m.codeActive || !now.Before(m.codeExpires) { m.codeActive = false; return Snapshot{}, ErrPairingUnavailable }
- if m.attempts >= MaxPairingAttempts { m.codeActive = false; return Snapshot{}, ErrPairingLocked }
+ if !m.codeActive || !now.Before(m.codeExpires) { m.codeActive = false; return Snapshot{}, "", ErrPairingUnavailable }
+ if m.attempts >= MaxPairingAttempts { m.codeActive = false; return Snapshot{}, "", ErrPairingLocked }
  candidate := sha256.Sum256([]byte(code))
  if len(code) != PairingCodeDigits || subtle.ConstantTimeCompare(candidate[:], m.codeHash[:]) != 1 {
   m.attempts++
-  if m.attempts >= MaxPairingAttempts { m.codeActive = false; return Snapshot{}, ErrPairingLocked }
-  return Snapshot{}, ErrPairingUnavailable
+  if m.attempts >= MaxPairingAttempts { m.codeActive = false; return Snapshot{}, "", ErrPairingLocked }
+  return Snapshot{}, "", ErrPairingUnavailable
  }
+ credential, err := newCredential()
+ if err != nil { return Snapshot{}, "", err }
  m.installLocked(watchID, fcmToken, now)
+ m.setCredentialLocked(credential)
  m.codeActive = false
- return m.snapshotLocked(), nil
+ return m.snapshotLocked(), credential, nil
 }
 
 // Replace updates values after the future WebApp API has authenticated the caller.
@@ -89,6 +100,45 @@ func (m *Manager) Replace(watchID, fcmToken string, now time.Time) (Snapshot, er
  defer m.mu.Unlock()
  m.installLocked(watchID, fcmToken, now)
  return m.snapshotLocked(), nil
+}
+
+// ReplaceAuthorized atomically validates the current credential, installs the
+// new Watch ID/FCM token pair, and rotates the bearer credential.
+func (m *Manager) ReplaceAuthorized(currentCredential, watchID, fcmToken string, now time.Time) (Snapshot, string, error) {
+ watchID, fcmToken = strings.TrimSpace(watchID), strings.TrimSpace(fcmToken)
+ if watchID == "" || fcmToken == "" { return Snapshot{}, "", ErrInvalidLinkage }
+ credential, err := newCredential()
+ if err != nil { return Snapshot{}, "", err }
+ candidate := sha256.Sum256([]byte(currentCredential))
+ m.mu.Lock()
+ defer m.mu.Unlock()
+ if !m.credentialActive || subtle.ConstantTimeCompare(candidate[:], m.credentialHash[:]) != 1 {
+  return Snapshot{}, "", ErrUnauthorized
+ }
+ m.installLocked(watchID, fcmToken, now)
+ m.setCredentialLocked(credential)
+ return m.snapshotLocked(), credential, nil
+}
+
+var ErrUnauthorized = errors.New("unauthorized")
+
+func newCredential() (string, error) {
+ raw := make([]byte, 32)
+ if _, err := rand.Read(raw); err != nil { return "", fmt.Errorf("generate API credential: %w", err) }
+ return hex.EncodeToString(raw), nil
+}
+
+func (m *Manager) setCredentialLocked(credential string) {
+ m.credentialHash = sha256.Sum256([]byte(credential))
+ m.credentialActive = true
+}
+
+// AuthenticateCredential compares only hashes and never exposes the stored hash.
+func (m *Manager) AuthenticateCredential(credential string) bool {
+ candidate := sha256.Sum256([]byte(credential))
+ m.mu.RLock()
+ defer m.mu.RUnlock()
+ return m.credentialActive && subtle.ConstantTimeCompare(candidate[:], m.credentialHash[:]) == 1
 }
 
 func (m *Manager) installLocked(watchID, fcmToken string, now time.Time) {
