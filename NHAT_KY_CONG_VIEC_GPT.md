@@ -54,3 +54,10 @@
 - Tích hợp API vào tiến trình Agent. Mặc định chỉ bind loopback khi không có TLS; từ chối bind LAN/WAN bằng HTTP. Khi mở LAN phải cấu hình certificate/key có SAN đúng và được trình duyệt điện thoại tin cậy.
 - Cập nhật README. Chưa tuyên bố hoàn tất pairing production: việc cấp phát/trust certificate trên điện thoại và Private Network Access cần kiểm thử thực tế; P2P theo Watch ID và API đọc trạng thái Agent/WebApp còn ở bước tiếp theo.
 
+
+## 2026-12-31 — Cô lập P2P theo Watch ID và hoàn thiện API đọc trạng thái
+- Không khởi động P2P khi Agent chưa ghép nối WebApp; mã ghép nối ban đầu được in một lần vào Docker logs tại startup, endpoint tạo lại mã chỉ cho phép loopback.
+- Sau khi ghép nối, callback kích hoạt libp2p bằng NetworkID từ Watch ID. DHT rendezvous, mDNS rendezvous và GossipSub topic đều dùng namespace hash riêng theo NetworkID; không tham gia topic/discovery toàn cục.
+- Khi Watch ID thay đổi qua API có xác thực, Agent đóng nhóm cũ và khởi động nhóm mới; thay FCM Token nhưng giữ Watch ID không đổi namespace.
+- Bổ sung API có xác thực GET /api/v1/status, GET /api/v1/agents (phân trang tối đa 32 Agent/lần), GET /api/v1/network; mọi response bị giới hạn 16 KiB.
+- Bổ sung kiểm thử cô lập hai nhóm Watch ID, phân trang, xác thực API và giới hạn response. Cần chờ CI xác nhận toàn bộ test/vet/build/Docker.
