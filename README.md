@@ -56,3 +56,12 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - FCM token is held in process memory and excluded from snapshots. It must never be logged or published in public GossipSub status messages.
 - Linkage version increments on each accepted initial pairing or replacement. Replacing the FCM token while keeping the Watch ID preserves the network namespace.
 - This commit adds the Agent-side core only. WebApp transport/API, persistent storage, authenticated peer-group handshake, group-scoped DHT/GossipSub activation, and whole-network secret rotation remain future integration work.
+
+
+## NAT traversal and relay fallback
+- libp2p hole punching is enabled for direct NAT-traversed peer connections.
+- Optional Circuit Relay v2 fallback candidates are configured with `P2P_RELAY_MULTIADDRS`, a comma-separated list of complete public relay multiaddresses ending in `/p2p/<peer-id>`.
+- When relay candidates are configured, libp2p AutoRelay can advertise a relay address for inbound reachability. Direct connections remain preferred; hole punching can upgrade relayed paths to direct paths.
+- Relay addresses are deployment configuration, not hard-coded public infrastructure. The system operator must provide and monitor trusted public relay nodes; an empty setting means no relay fallback is available.
+- Bootstrap peers remain configured separately with `P2P_BOOTSTRAP`. They provide initial discovery/connectivity and are not automatically assumed to be relay services.
+- This is transport-level NAT traversal only. The WebApp API, pairing transport security, and Watch-ID-scoped P2P authorization still require implementation before remote WebApp access is considered production-ready.
