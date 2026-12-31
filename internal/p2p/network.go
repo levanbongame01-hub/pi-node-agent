@@ -59,7 +59,7 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 	key, err := crypto.UnmarshalEd25519PrivateKey(privateKey)
 	if err != nil { return nil, err }
 	ctx, cancel := context.WithCancel(parent)
-	h, err := libp2p.New(libp2p.Identity(key))
+	port := strings.TrimSpace(os.Getenv("P2P_PORT"))\n\tif port == "" { port = "4001" }\n\th, err := libp2p.New(libp2p.Identity(key), libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/"+port, "/ip4/0.0.0.0/udp/"+port+"/quic-v1"))
 	if err != nil { cancel(); return nil, err }
 
 	n := &Network{host:h, agentID:agentID, states:make(map[string]Status), cancel:cancel}
@@ -105,7 +105,7 @@ func (n *Network) discoverDHT(ctx context.Context, rd *routing.RoutingDiscovery)
 	for {
 		peers, err := discoveryutil.FindPeers(ctx, rd, rendezvous)
 		if err == nil {
-			for info := range peers {
+			for _, info := range peers {
 				if info.ID == n.host.ID() { continue }
 				if len(n.host.Network().ConnsToPeer(info.ID)) > 0 { continue }
 				c, cancel := context.WithTimeout(ctx, 8*time.Second)
