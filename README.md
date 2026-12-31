@@ -29,3 +29,10 @@ Set `P2P_BOOTSTRAP` to comma-separated reachable libp2p multiaddresses to connec
 
 ## Hardware identity limitation
 DMI UUIDs and serials are identifiers, not secrets. This provides repeatable hardware-based identification, not anti-cloning proof. The container must be given access to stable host DMI values; otherwise startup fails closed.
+
+## Host OS RAM status
+- Each Agent publishes only its host OS physical RAM usage percentage as `ram_usage_percent` in its live P2P status.
+- Linux reads `MemTotal` and `MemAvailable` from `/proc/meminfo`, ignoring cgroup/container limits.
+- A native Windows build uses Windows `GlobalMemoryStatusEx`.
+- Limitation: the current Docker image is Linux-based. On Docker Desktop for Windows, `/proc/meminfo` reports the Linux VM visible to the container, not Windows host RAM. Accurate Windows-host RAM requires a host-side reporting mechanism and is not solved by this Docker-only container.
+- Sampled every 15 seconds; if unavailable, the field is omitted.
