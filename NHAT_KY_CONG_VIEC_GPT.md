@@ -37,3 +37,10 @@
 - Cập nhật `docs/RAFT_LEADERSHIP_DESIGN.md` (commit `00ec90e9ed97f0f617ddf1ffefb5a2eeff09eabb`) để phản ánh thứ tự quyền đại diện/dự bị mới và liên kết thiết kế phục hồi.
 - Giới hạn an toàn được ghi rõ: nếu quorum voter Raft hiện hành không còn, heartbeat 48 giờ không đủ chứng minh các Agent vắng mặt đã bị xóa vĩnh viễn thay vì đang bị phân vùng. Vì vậy không tự giảm quorum; cần Recovery Authority và cơ chế fencing epoch được thiết kế trước khi cho phép phục hồi không có quorum.
 - Chưa triển khai dynamic membership, heartbeat roster runtime, backup readiness/lease, Recovery Authority hoặc WebApp fencing; chưa xem hệ thống production-ready.
+
+
+## 2027-01-01 — Điều chỉnh kiểm thử partition sau kết quả CI đầu tiên
+- CI run 53009348629 trên commit `aa280b868ac636f5359e9b9e9edf836db8bd407b` thất bại ở bước hội tụ sau khi heal partition trên cả Ubuntu, Windows và race detector; Docker build PASS.
+- Nguyên nhân trực tiếp của kịch bản test: chỉ tạo lại đường kết nối B-C, trong khi Raft transport dùng kết nối trực tiếp từng peer, không có multi-hop forwarding. Do đó đường A-C vẫn chưa được phục hồi và bài test chưa tạo lại full mesh cần thiết.
+- Cập nhật `partition_integration_test.go` để kết nối cả B-C và A-C sau khi heal; bổ sung kiểm tra Agent thiểu số không thể commit entry trong lúc bị cô lập.
+- Commit sửa test: `5d1bb7256b2e3af5128bc447c3da3c311b40c087`. CI run 53009830647 đang chạy; chưa xác nhận PASS.
