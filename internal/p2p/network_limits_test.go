@@ -94,3 +94,41 @@ func TestAuthenticatedStatusRejectsPayloadTampering(t *testing.T) {
 		t.Fatal("modified status payload passed Ed25519 signature verification")
 	}
 }
+
+
+func TestSimultaneousDialDoesNotLeaveDuplicatePeerConnections(t *testing.T) {
+	a := newTCPTestHost(t)
+	b := newTCPTestHost(t)
+	defer a.Close()
+	defer b.Close()
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, pair := range []struct{ from, to host.Host }{{a,b},{b,a}} {
+		go func(from, to host.Host) {
+			<-start
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			results <- from.Connect(ctx, peer.AddrInfo{ID:to.ID(), Addrs:to.Addrs()})
+		}(pair.from, pair.to)
+	}
+	close(start)
+	for i:=0;i<2;i++ { if err:=<-results; err!=nil { t.Fatalf("simultaneous dial failed: %v",err) } }
+
+	na := &Network{host:a}
+	nb := &Network{host:b}
+	na.enforceUniquePeerConnections()
+	nb.enforceUniquePeerConnections()
+	waitForPeerConnectionCount(t,a,b.ID(),1)
+	waitForPeerConnectionCount(t,b,a.ID(),1)
+}
+
+func waitForPeerConnectionCount(t *testing.T, h host.Host, remote peer.ID, want int) {
+	t.Helper()
+	deadline:=time.Now().Add(3*time.Second)
+	for time.Now().Before(deadline) {
+		if got:=len(h.Network().ConnsToPeer(remote)); got==want { return }
+		time.Sleep(20*time.Millisecond)
+	}
+	t.Fatalf("physical connection count to peer %s = %d, want %d",remote,len(h.Network().ConnsToPeer(remote)),want)
+}
