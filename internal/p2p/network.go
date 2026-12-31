@@ -103,8 +103,8 @@ func deriveGroupAuthKey(networkID, fcmToken string) [sha256.Size]byte {
 }
 
 type signedStatus struct {
-	Status Status
-	MAC string
+	Status Status "json:\"status\""
+	MAC string "json:\"mac\""
 }
 
 func decodeAuthenticatedStatus(data, key []byte) (Status, error) {
