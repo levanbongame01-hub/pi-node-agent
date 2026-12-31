@@ -99,3 +99,59 @@ func TestAPIDoesNotAllowWildcardOrigin(t *testing.T) {
 	rec := apiRequest(api, http.MethodGet, "/api/v1/linkage/status", "", "")
 	if rec.Code != http.StatusForbidden { t.Fatalf("wildcard origin accepted: %d", rec.Code) }
 }
+
+
+func TestAPIStatusAndPaginatedAgentsRequireCredential(t *testing.T) {
+	manager := NewManager()
+	code, _, _ := manager.NewPairingCode(time.Now())
+	_, credential, err := manager.ApplyPairingWithCredential(code, "watch-status", "fcm-hidden", time.Now())
+	if err != nil { t.Fatal(err) }
+	api := NewAPI(manager, []string{testOrigin}, APIHooks{
+		Status: func() any { return map[string]any{"agent_id":"agent-local","state":"online"} },
+		Agents: func() []any { return []any{"agent-a","agent-b","agent-c"} },
+		Network: func() any { return map[string]any{"connected_peers":2} },
+	})
+	unauthorized := apiRequest(api, http.MethodGet, "/api/v1/agents", "", "")
+	if unauthorized.Code != http.StatusUnauthorized { t.Fatalf("unauthorized agents status=%d", unauthorized.Code) }
+
+	page := apiRequest(api, http.MethodGet, "/api/v1/agents?offset=0&limit=2", "", credential)
+	if page.Code != http.StatusOK { t.Fatalf("agents page status=%d body=%s", page.Code, page.Body.String()) }
+	if !strings.Contains(page.Body.String(), "\"next_offset\":2") || !strings.Contains(page.Body.String(), "\"agent-a\"") || !strings.Contains(page.Body.String(), "\"agent-b\"") {
+		t.Fatalf("unexpected page payload: %s", page.Body.String())
+	}
+	if strings.Contains(page.Body.String(), "fcm-hidden") { t.Fatal("FCM token leaked in agents response") }
+
+	status := apiRequest(api, http.MethodGet, "/api/v1/status", "", credential)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), "agent-local") { t.Fatalf("status endpoint failed: %d %s", status.Code, status.Body.String()) }
+	network := apiRequest(api, http.MethodGet, "/api/v1/network", "", credential)
+	if network.Code != http.StatusOK || !strings.Contains(network.Body.String(), "connected_peers") { t.Fatalf("network endpoint failed: %d %s", network.Code, network.Body.String()) }
+}
+
+func TestAPIReadResponseIsLimitedToSixteenKiB(t *testing.T) {
+	manager := NewManager()
+	code, _, _ := manager.NewPairingCode(time.Now())
+	_, credential, err := manager.ApplyPairingWithCredential(code, "watch-big", "fcm", time.Now())
+	if err != nil { t.Fatal(err) }
+	api := NewAPI(manager, []string{testOrigin}, APIHooks{
+		Status: func() any { return strings.Repeat("x", maxAPIMessageBytes) },
+	})
+	rec := apiRequest(api, http.MethodGet, "/api/v1/status", "", credential)
+	if rec.Code != http.StatusRequestEntityTooLarge { t.Fatalf("oversized response status=%d", rec.Code) }
+}
+
+func TestPairingCodeGenerationIsLoopbackOnly(t *testing.T) {
+	api := NewAPI(NewManager(), []string{testOrigin})
+	remote := httptest.NewRequest(http.MethodPost, "/api/v1/pairing/code", strings.NewReader("{}"))
+	remote.RemoteAddr = "192.168.1.25:1234"
+	remote.Header.Set("Origin", testOrigin)
+	remoteRec := httptest.NewRecorder()
+	api.ServeHTTP(remoteRec, remote)
+	if remoteRec.Code != http.StatusForbidden { t.Fatalf("LAN client generated pairing code: %d", remoteRec.Code) }
+
+	local := httptest.NewRequest(http.MethodPost, "/api/v1/pairing/code", strings.NewReader("{}"))
+	local.RemoteAddr = "127.0.0.1:1234"
+	local.Header.Set("Origin", testOrigin)
+	localRec := httptest.NewRecorder()
+	api.ServeHTTP(localRec, local)
+	if localRec.Code != http.StatusOK { t.Fatalf("loopback code generation status=%d body=%s", localRec.Code, localRec.Body.String()) }
+}
