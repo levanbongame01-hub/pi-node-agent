@@ -143,7 +143,22 @@ func main() {
 			if current==nil { return map[string]any{"linked":false,"connected_peers":0} }
 			snapshot:=current.Snapshot()
 			leader,term,authorized:=current.RaftLeadership()
-			return map[string]any{"linked":true,"peer_id":current.PeerID(),"connected_peers":len(snapshot)-1,"representative_agent_id":leader,"raft_term":term,"raft_authorized_here":authorized}
+			return map[string]any{"linked":true,"peer_id":current.PeerID(),"connected_peers":len(snapshot)-1,"representative_agent_id":leader,"backup_representative_agent_id":current.BackupRepresentative(),"priority_order":current.RaftPriorityOrder(),"raft_term":term,"raft_authorized_here":authorized}
+		},
+		PriorityOrder:func() []string {
+			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
+			if current==nil { return nil }
+			return current.RaftPriorityOrder()
+		},
+		BackupCandidate:func() string {
+			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
+			if current==nil { return "" }
+			return current.BackupRepresentative()
+		},
+		SetPriorityOrder:func(ctx context.Context,ids []string) error {
+			networkMu.RLock(); current:=p2pNet; networkMu.RUnlock()
+			if current==nil { return errors.New("P2P group is not active") }
+			return current.SetRaftPriorityOrder(ctx,ids)
 		},
 	}
 	http.Handle("/api/v1/",linkage.NewAPI(linkageManager,allowedOrigins,apiHooks))
@@ -170,11 +185,13 @@ func main() {
 		leader,term,authorized:=current.RaftLeadership()
 		_ = json.NewEncoder(w).Encode(struct {
 			Representative string `json:"representative_agent_id"`
+			BackupRepresentative string `json:"backup_representative_agent_id"`
+			PriorityOrder []string `json:"priority_order"`
 			RaftTerm uint64 `json:"raft_term"`
 			RaftAuthorizedHere bool `json:"raft_authorized_here"`
 			ConnectedPeers int `json:"connected_peers"`
 			Agents []p2p.Status `json:"agents"`
-		}{leader,term,authorized,len(snapshot)-1,snapshot})
+		}{leader,current.BackupRepresentative(),current.RaftPriorityOrder(),term,authorized,len(snapshot)-1,snapshot})
 	})
 	certFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_CERT_FILE"))
 	keyFile:=strings.TrimSpace(os.Getenv("AGENT_TLS_KEY_FILE"))
