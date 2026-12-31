@@ -84,8 +84,10 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 	if err != nil { topic.Close(); kad.Close(); h.Close(); cancel(); return nil, err }
 	n.topic, n.sub = topic, sub
 
-	mdnsService := mdns.NewMdnsService(h, rendezvous, &discoveryNotifee{h:h})
-	if err := mdnsService.Start(); err != nil { log.Printf("p2p mDNS unavailable: %v", err) }
+	if os.Getenv("P2P_DISABLE_PEER_DISCOVERY") != "1" {
+		mdnsService := mdns.NewMdnsService(h, rendezvous, &discoveryNotifee{h:h})
+		if err := mdnsService.Start(); err != nil { log.Printf("p2p mDNS unavailable: %v", err) }
+	}
 
 	if raw := strings.TrimSpace(os.Getenv("P2P_BOOTSTRAP")); raw != "" {
 		for _, addr := range strings.Split(raw, ",") {
@@ -98,9 +100,11 @@ func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey
 		}
 	}
 
-	rd := routing.NewRoutingDiscovery(kad)
-	go discoveryutil.Advertise(ctx, rd, rendezvous)
-	go n.discoverDHT(ctx, rd)
+	if os.Getenv("P2P_DISABLE_PEER_DISCOVERY") != "1" {
+		rd := routing.NewRoutingDiscovery(kad)
+		go discoveryutil.Advertise(ctx, rd, rendezvous)
+		go n.discoverDHT(ctx, rd)
+	}
 	go n.receive(ctx)
 	go n.maintain(ctx)
 	go n.publishLoop(ctx)

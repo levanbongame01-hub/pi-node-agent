@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/network"
 )
 
 func TestTwoAgentsExchangeOwnStatusAndRejectIdentitySpoof(t *testing.T) {
@@ -104,4 +105,58 @@ func TestRelayedStatusValidatesOriginalPublisherNotForwarder(t *testing.T) {
 	if validStatusOrigin(status, forwarder) {
 		t.Fatal("status was accepted when the authenticated publisher did not match the claimed Agent PeerID")
 	}
+}
+
+func TestThreeAgentsRelayStatusAcrossTwoHopPath(t *testing.T) {
+	if err := os.Setenv("P2P_PORT", "0"); err != nil { t.Fatal(err) }
+	if err := os.Setenv("P2P_DISABLE_PEER_DISCOVERY", "1"); err != nil { t.Fatal(err) }
+	defer os.Unsetenv("P2P_PORT")
+	defer os.Unsetenv("P2P_DISABLE_PEER_DISCOVERY")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	_, keyA, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	_, keyB, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	_, keyC, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+
+	a, err := Start(ctx, "agent-chain-a", keyA)
+	if err != nil { t.Fatalf("start A: %v", err) }
+	defer a.Close()
+	b, err := Start(ctx, "agent-chain-b", keyB)
+	if err != nil { t.Fatalf("start B: %v", err) }
+	defer b.Close()
+	c, err := Start(ctx, "agent-chain-c", keyC)
+	if err != nil { t.Fatalf("start C: %v", err) }
+	defer c.Close()
+
+	connectCtx, connectCancel := context.WithTimeout(ctx, 10*time.Second)
+	defer connectCancel()
+	if err := a.host.Connect(connectCtx, peer.AddrInfo{ID:b.host.ID(), Addrs:b.host.Addrs()}); err != nil {
+		t.Fatalf("connect A to B: %v", err)
+	}
+	if err := b.host.Connect(connectCtx, peer.AddrInfo{ID:c.host.ID(), Addrs:c.host.Addrs()}); err != nil {
+		t.Fatalf("connect B to C: %v", err)
+	}
+	if a.host.Network().Connectedness(c.host.ID()) == network.Connected {
+		t.Fatal("A and C unexpectedly have a direct connection; test requires a two-hop path")
+	}
+
+	// Allow the two adjacent GossipSub peers to establish their mesh.
+	time.Sleep(3*time.Second)
+	a.UpdateLocalStatus(nil)
+
+	deadline := time.Now().Add(15*time.Second)
+	for time.Now().Before(deadline) {
+		for _, status := range c.Snapshot() {
+			if status.AgentID == "agent-chain-a" && status.PeerID == a.PeerID() {
+				return
+			}
+		}
+		time.Sleep(100*time.Millisecond)
+	}
+	t.Fatal("Agent C did not receive Agent A's status through Agent B")
 }
