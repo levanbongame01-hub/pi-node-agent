@@ -74,6 +74,8 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - A self-signed certificate that the phone browser does not trust is not sufficient. Certificate issuance/trust provisioning and the phone browser's Private Network Access behavior still need end-to-end validation before declaring first-time LAN pairing production-ready.
 - Authenticated GET /api/v1/status, GET /api/v1/agents, and GET /api/v1/network provide live status, paginated Agent snapshots (maximum 32 entries/page), and network metadata. Every API response is capped at 16 KiB.
 - P2P does not start before successful Watch-ID pairing. After pairing, DHT rendezvous, mDNS discovery, and GossipSub topic names are derived from a second domain-separated hash of the Watch-ID NetworkID. Different Watch-ID groups therefore do not share status topics or discovery namespaces.
+- Each P2P status message also carries an HMAC-SHA-256 authenticator derived locally from the Watch-ID NetworkID and FCM token. The raw FCM token is never transmitted in P2P messages, topic names, discovery records, or logs. A peer with the correct topic but a different token cannot publish an accepted status.
+- Rotating the FCM token rotates the derived group-authentication key. The WebApp must distribute the new token to all Agents in that Watch-ID group; during staggered updates, Agents using old and new tokens will not authenticate each other's status until they converge.
 
 ## NAT traversal and relay fallback
 - libp2p hole punching is enabled for direct NAT-traversed peer connections.
