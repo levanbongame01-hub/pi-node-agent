@@ -14,3 +14,7 @@
 - Đây là kiểm thử tự động trên host loopback trong CI, chưa phải thử nghiệm NAT/Internet thực tế.
 - CI run 52996760471 cho commit 7e7dda44866ec4e3bb128fe8cbd222fd040e3da6 đang chạy; Race detector đã PASS, các job Ubuntu, Windows và Docker chưa hoàn tất tại thời điểm ghi nhật ký.
 - Chưa ghi nhận bài test tích hợp này PASS cho đến khi toàn bộ job kết thúc thành công.
+
+- Lượt CI đầu tiên phát hiện bài test đọc Leader ngay sau thời điểm node tự nhận vai trò leader, trước khi heartbeat AppendEntries kịp truyền thông tin đến follower; Windows test fail ở assertion hội tụ tức thời. Đây là lỗi timing của bài test, chưa phải bằng chứng một node không thể học leader.
+- Sửa bài test để chờ tối đa 10 giây cho cả ba node hội tụ cùng Leader ID trước khi kiểm tra commit/quorum; commit sửa test 2553385437a7d8beadd8c5c757a52969208f8bf2.
+- CI run mới 52996994329 đang queued để xác nhận lại. Không ghi nhận kiểm thử tích hợp là PASS cho đến khi run mới hoàn tất.
