@@ -59,3 +59,7 @@
 - Không gửi FCM Token gốc qua P2P; Agent sai token dù biết namespace cũng không thể tạo bản tin được chấp nhận.
 - Token rotation làm đổi khóa nhóm; cần WebApp cập nhật cùng token tới toàn bộ Agent trong nhóm.
 - Kiểm thử từ chối MAC sai và xác nhận payload không chứa FCM Token.
+
+## 2026-12-31 — Bảo vệ endpoint chẩn đoán và xoay khóa nhóm
+- /identity và /p2p/status yêu cầu Bearer credential; /healthz chỉ tiết lộ tiến trình còn hoạt động.
+- FCM Token rotation làm đổi khóa HMAC P2P; Agent tái khởi động group với token mới và tự thử lại nếu khởi động tạm thời thất bại.
