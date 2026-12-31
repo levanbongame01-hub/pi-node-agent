@@ -95,10 +95,6 @@ func groupNamespace(networkID string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func Start(parent context.Context, agentID string, privateKey ed25519.PrivateKey) (*Network, error) {
-	return StartInGroup(parent, agentID, privateKey, "local-test-group")
-}
-
 // StartInGroup starts discovery and status gossip only inside the supplied
 // Watch-ID-derived NetworkID namespace. No global status topic is joined.
 func StartInGroup(parent context.Context, agentID string, privateKey ed25519.PrivateKey, networkID string) (*Network, error) {
