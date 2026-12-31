@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
+	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/network"
 )
 
@@ -27,10 +28,10 @@ func TestTwoAgentsExchangeOwnStatusAndRejectIdentitySpoof(t *testing.T) {
 	_, keyB, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
 
-	a, err := StartInGroup(ctx, "agent-a", keyA, "watch-group-test", "shared-test-fcm")
+	a, err := StartInGroup(ctx, "agent-a", keyA, "watch-group-test")
 	if err != nil { t.Fatalf("start agent A: %v", err) }
 	defer a.Close()
-	b, err := StartInGroup(ctx, "agent-b", keyB, "watch-group-test", "shared-test-fcm")
+	b, err := StartInGroup(ctx, "agent-b", keyB, "watch-group-test")
 	if err != nil { t.Fatalf("start agent B: %v", err) }
 	defer b.Close()
 
@@ -124,13 +125,13 @@ func TestThreeAgentsRelayStatusAcrossTwoHopPath(t *testing.T) {
 	_, keyC, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
 
-	a, err := StartInGroup(ctx, "agent-chain-a", keyA, "watch-chain-test", "shared-chain-fcm")
+	a, err := StartInGroup(ctx, "agent-chain-a", keyA, "watch-chain-test")
 	if err != nil { t.Fatalf("start A: %v", err) }
 	defer a.Close()
-	b, err := StartInGroup(ctx, "agent-chain-b", keyB, "watch-chain-test", "shared-chain-fcm")
+	b, err := StartInGroup(ctx, "agent-chain-b", keyB, "watch-chain-test")
 	if err != nil { t.Fatalf("start B: %v", err) }
 	defer b.Close()
-	c, err := StartInGroup(ctx, "agent-chain-c", keyC, "watch-chain-test", "shared-chain-fcm")
+	c, err := StartInGroup(ctx, "agent-chain-c", keyC, "watch-chain-test")
 	if err != nil { t.Fatalf("start C: %v", err) }
 	defer c.Close()
 
@@ -165,11 +166,11 @@ func TestThreeAgentsRelayStatusAcrossTwoHopPath(t *testing.T) {
 
 func TestEncodeStatusEnforcesSixteenKiBLimit(t *testing.T) {
 	under := Status{AgentID: "agent-a", PeerID: "peer-a", State: strings.Repeat("a", MaxMessageBytes/2)}
-	if _, err := encodeStatus(under, []byte("test-group-key")); err != nil {
+	if _, err := encodeStatus(under, mustLibp2pPrivateKey(t)); err != nil {
 		t.Fatalf("expected a payload below 16 KiB to be accepted: %v", err)
 	}
 	over := Status{AgentID: "agent-a", PeerID: "peer-a", State: strings.Repeat("a", MaxMessageBytes)}
-	if _, err := encodeStatus(over, []byte("test-group-key")); err == nil {
+	if _, err := encodeStatus(over, mustLibp2pPrivateKey(t)); err == nil {
 		t.Fatal("expected a payload exceeding 16 KiB to be rejected")
 	}
 }
@@ -267,9 +268,9 @@ func TestGossipStatusDoesNotCrossWatchIDGroups(t *testing.T) {
 	_, keyB, err := ed25519.GenerateKey(rand.Reader); if err != nil { t.Fatal(err) }
 	_, keyC, err := ed25519.GenerateKey(rand.Reader); if err != nil { t.Fatal(err) }
 
-	a, err := StartInGroup(ctx, "agent-group-a", keyA, "watch-group-one", "shared-group-token"); if err != nil { t.Fatal(err) }; defer a.Close()
-	b, err := StartInGroup(ctx, "agent-group-b", keyB, "watch-group-one", "shared-group-token"); if err != nil { t.Fatal(err) }; defer b.Close()
-	c, err := StartInGroup(ctx, "agent-group-c", keyC, "watch-group-two", "shared-group-token"); if err != nil { t.Fatal(err) }; defer c.Close()
+	a, err := StartInGroup(ctx, "agent-group-a", keyA, "watch-group-one"); if err != nil { t.Fatal(err) }; defer a.Close()
+	b, err := StartInGroup(ctx, "agent-group-b", keyB, "watch-group-one"); if err != nil { t.Fatal(err) }; defer b.Close()
+	c, err := StartInGroup(ctx, "agent-group-c", keyC, "watch-group-two"); if err != nil { t.Fatal(err) }; defer c.Close()
 
 	connectCtx, connectCancel := context.WithTimeout(ctx, 10*time.Second); defer connectCancel()
 	for _, target := range []*Network{b, c} {
@@ -299,20 +300,29 @@ func TestGossipStatusDoesNotCrossWatchIDGroups(t *testing.T) {
 }
 
 
-func TestAuthenticatedStatusRejectsWrongGroupToken(t *testing.T) {
-	networkID := "watch-auth-test"
-	goodKey := deriveGroupAuthKey(networkID, "fcm-token-one")
-	wrongKey := deriveGroupAuthKey(networkID, "fcm-token-two")
-	status := Status{AgentID:"agent-auth", PeerID:"peer-auth", State:"online", UpdatedAt:time.Now().UTC()}
-	wire, err := encodeStatus(status, goodKey[:])
+func TestAuthenticatedStatusUsesAgentEd25519IdentityNotFCM(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
-	if _, err := decodeAuthenticatedStatus(wire, goodKey[:]); err != nil {
-		t.Fatalf("same Watch-ID group token rejected valid message: %v", err)
-	}
-	if _, err := decodeAuthenticatedStatus(wire, wrongKey[:]); err == nil {
-		t.Fatal("message authenticated with a different FCM-derived group key")
-	}
-	if strings.Contains(string(wire), "fcm-token-one") || strings.Contains(string(wire), "fcm-token-two") {
-		t.Fatal("FCM token was included in the P2P message")
-	}
+	signer, err := libcrypto.UnmarshalEd25519PrivateKey(priv)
+	if err != nil { t.Fatal(err) }
+	verifier, err := libcrypto.UnmarshalEd25519PublicKey(pub)
+	if err != nil { t.Fatal(err) }
+	status := Status{AgentID:"agent-auth", PeerID:"peer-auth", State:"online", UpdatedAt:time.Now().UTC()}
+	wire, err := encodeStatus(status, signer)
+	if err != nil { t.Fatal(err) }
+	if _, err := decodeAuthenticatedStatus(wire, verifier); err != nil { t.Fatalf("valid Agent signature rejected: %v", err) }
+	otherPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	otherVerifier, err := libcrypto.UnmarshalEd25519PublicKey(otherPub)
+	if err != nil { t.Fatal(err) }
+	if _, err := decodeAuthenticatedStatus(wire, otherVerifier); err == nil { t.Fatal("signature verified with another Agent's public key") }
+	if strings.Contains(string(wire), "fcm") || strings.Contains(string(wire), "token") { t.Fatal("FCM-related data appeared in P2P status") }
+}
+func mustLibp2pPrivateKey(t *testing.T) libcrypto.PrivKey {
+	t.Helper()
+	_, raw, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	key, err := libcrypto.UnmarshalEd25519PrivateKey(raw)
+	if err != nil { t.Fatal(err) }
+	return key
 }
