@@ -187,7 +187,7 @@ func StartInGroup(parent context.Context, agentID string, privateKey ed25519.Pri
 	raftDataDir := strings.TrimSpace(os.Getenv("RAFT_DATA_DIR"))
 	raftVoters := strings.TrimSpace(os.Getenv("RAFT_INITIAL_VOTERS"))
 	if raftVoters != "" && raftDataDir == "" {
-		_ = sub; _ = topic.Close(); _ = kad.Close(); _ = h.Close(); cancel()
+		sub.Cancel(); _ = topic.Close(); _ = kad.Close(); _ = h.Close(); cancel()
 		return nil, errors.New("RAFT_DATA_DIR is required when RAFT_INITIAL_VOTERS is configured")
 	}
 	if raftDataDir != "" {
