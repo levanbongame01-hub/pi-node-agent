@@ -37,3 +37,11 @@
 - Phát hiện test chỉ nối B-C sau partition nhưng transport Raft yêu cầu kết nối trực tiếp đến từng voter, vì vậy thiếu đường A-C. Đây là thiếu sót của kịch bản heal, chưa kết luận lỗi thuật toán Raft.
 - Sửa test để khôi phục cả B-C và A-C, đồng thời kiểm tra node thiểu số không thể commit khi cô lập.
 - Commit sửa: `5d1bb7256b2e3af5128bc447c3da3c311b40c087`; CI run 53009830647 đang chạy, chưa có kết quả cuối.
+
+
+## 2027-01-01 — Xác nhận CI xanh cho partition 2/1 và phục hồi kết nối
+- GitHub Actions run `53009830647` đã PASS 4/4 job trên Ubuntu, Windows, Linux Race Detector và Docker build.
+- Kiểm thử xác nhận nhóm 2/3 giữ quyền bầu/commit, nhóm 1/3 không có quyền Leader/commit, sau khi khôi phục đầy đủ kết nối trực tiếp thì cả ba Agent hội tụ về một Leader và cùng trạng thái đã commit.
+- Lượt CI trước `53009348629` fail do test chỉ nối B-C và chưa khôi phục đường trực tiếp A-C; đã sửa kịch bản và lượt CI mới PASS.
+- Đây là mô phỏng loopback, chưa xác nhận NAT/Internet hoặc môi trường mạng thực tế.
+- Cập nhật hai tài liệu thiết kế trên main. Các cơ chế dynamic membership, heartbeat 48 giờ runtime, Recovery Authority, backup selection runtime và WebApp fencing vẫn chưa được triển khai.
