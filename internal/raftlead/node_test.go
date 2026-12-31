@@ -1,7 +1,9 @@
 package raftlead
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"testing"
 
 	"github.com/hashicorp/raft"
@@ -36,7 +38,7 @@ func TestFSMSnapshotRestore(t *testing.T) {
 	sink:=&memorySink{}
 	if err:=snapshot.Persist(sink);err!=nil{t.Fatal(err)}
 	restored:=&FSM{}
-	if err:=restored.Restore(nopReadCloser{Reader:newBytesReader(sink.data)});err!=nil{t.Fatal(err)}
+	if err:=restored.Restore(io.NopCloser(bytes.NewReader(sink.data)));err!=nil{t.Fatal(err)}
 	if got:=restored.State().PriorityOrder;len(got)!=1 || got[0]!="agent-x" { t.Fatalf("snapshot restore failed: %#v",got) }
 }
 
@@ -45,12 +47,3 @@ func (s *memorySink) ID() string { return "test" }
 func (s *memorySink) Cancel() error { return nil }
 func (s *memorySink) Close() error { return nil }
 func (s *memorySink) Write(p []byte)(int,error){s.data=append(s.data,p...);return len(p),nil}
-
-type nopReadCloser struct { *bytesReader }
-func (r nopReadCloser) Close() error { return nil }
-type bytesReader struct { data []byte; offset int }
-func newBytesReader(data []byte)*bytesReader{return &bytesReader{data:data}}
-func (r *bytesReader) Read(p []byte)(int,error){
-	if r.offset>=len(r.data){return 0,io.EOF}
-	n:=copy(p,r.data[r.offset:]);r.offset+=n;return n,nil
-}
