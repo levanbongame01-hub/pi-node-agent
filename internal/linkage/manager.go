@@ -93,7 +93,7 @@ func (m *Manager) ApplyPairingWithCredential(code, watchID, fcmToken string, now
 }
 
 // Replace updates values after the future WebApp API has authenticated the caller.
-func (m *Manager) Replace(watchID, fcmToken string, now time.Time) (Snapshot, error) {
+func (m *Manager) replace(watchID, fcmToken string, now time.Time) (Snapshot, error) {
  watchID, fcmToken = strings.TrimSpace(watchID), strings.TrimSpace(fcmToken)
  if watchID == "" || fcmToken == "" { return Snapshot{}, ErrInvalidLinkage }
  m.mu.Lock()
