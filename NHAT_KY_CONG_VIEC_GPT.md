@@ -74,3 +74,9 @@
 - Theo dõi fingerprint nội bộ của FCM Token để khi token thay đổi, Agent đóng P2P group cũ và mở lại group với khóa HMAC mới, kể cả khi Watch ID không đổi.
 - Nếu khởi động P2P group lỗi tạm thời, Agent thử lại định kỳ bằng token hiện hành trong linkage manager; không lưu token riêng vào log hoặc trạng thái công khai.
 - README được cập nhật. CI đang chạy xác nhận thay đổi cuối cùng.
+
+## 2026-12-31 — Rà soát cuối lớp API và thu hẹp bề mặt thay đổi liên kết
+- Giới hạn bộ nhớ rate limiter theo số lượng khóa IP; khi đạt ngưỡng, từ chối IP mới thay vì tăng bộ nhớ vô hạn.
+- Tuần tự hóa thao tác pair/update cùng callback kích hoạt P2P để tránh đua khi thay Watch ID hoặc FCM Token.
+- Chuyển hàm thay linkage không xác thực thành hàm nội bộ unexported; đường API công khai chỉ dùng ReplaceAuthorized.
+- Cấu hình TLS tối thiểu 1.2, timeout đọc/ghi và giới hạn header 16 KiB; HTTP không TLS chỉ được bind loopback, kể cả khi người vận hành đặt wildcard address thì Agent sẽ từ chối khởi động.
