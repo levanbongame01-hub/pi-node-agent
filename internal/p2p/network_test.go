@@ -27,10 +27,10 @@ func TestTwoAgentsExchangeOwnStatusAndRejectIdentitySpoof(t *testing.T) {
 	_, keyB, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
 
-	a, err := Start(ctx, "agent-a", keyA)
+	a, err := StartInGroup(ctx, "agent-a", keyA, "watch-group-test")
 	if err != nil { t.Fatalf("start agent A: %v", err) }
 	defer a.Close()
-	b, err := Start(ctx, "agent-b", keyB)
+	b, err := StartInGroup(ctx, "agent-b", keyB, "watch-group-test")
 	if err != nil { t.Fatalf("start agent B: %v", err) }
 	defer b.Close()
 
@@ -124,13 +124,13 @@ func TestThreeAgentsRelayStatusAcrossTwoHopPath(t *testing.T) {
 	_, keyC, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
 
-	a, err := Start(ctx, "agent-chain-a", keyA)
+	a, err := StartInGroup(ctx, "agent-chain-a", keyA, "watch-chain-test")
 	if err != nil { t.Fatalf("start A: %v", err) }
 	defer a.Close()
-	b, err := Start(ctx, "agent-chain-b", keyB)
+	b, err := StartInGroup(ctx, "agent-chain-b", keyB, "watch-chain-test")
 	if err != nil { t.Fatalf("start B: %v", err) }
 	defer b.Close()
-	c, err := Start(ctx, "agent-chain-c", keyC)
+	c, err := StartInGroup(ctx, "agent-chain-c", keyC, "watch-chain-test")
 	if err != nil { t.Fatalf("start C: %v", err) }
 	defer c.Close()
 
@@ -241,5 +241,59 @@ func TestConfiguredRelayPeersAllowsEmptyConfiguration(t *testing.T) {
 	peers, err := configuredRelayPeers()
 	if err != nil || len(peers) != 0 {
 		t.Fatalf("expected no relay candidates without configuration, got %d, err=%v", len(peers), err)
+	}
+}
+
+
+func TestGroupNamespaceIsDeterministicAndSeparated(t *testing.T) {
+	if groupNamespace("watch-one") != groupNamespace("watch-one") {
+		t.Fatal("same NetworkID produced a different group namespace")
+	}
+	if groupNamespace("watch-one") == groupNamespace("watch-two") {
+		t.Fatal("different Watch-ID NetworkIDs produced the same group namespace")
+	}
+	if groupNamespace("") == "" { t.Fatal("group namespace must not be empty") }
+}
+
+func TestGossipStatusDoesNotCrossWatchIDGroups(t *testing.T) {
+	if err := os.Setenv("P2P_PORT", "0"); err != nil { t.Fatal(err) }
+	if err := os.Setenv("P2P_DISABLE_PEER_DISCOVERY", "1"); err != nil { t.Fatal(err) }
+	defer os.Unsetenv("P2P_PORT")
+	defer os.Unsetenv("P2P_DISABLE_PEER_DISCOVERY")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, keyA, err := ed25519.GenerateKey(rand.Reader); if err != nil { t.Fatal(err) }
+	_, keyB, err := ed25519.GenerateKey(rand.Reader); if err != nil { t.Fatal(err) }
+	_, keyC, err := ed25519.GenerateKey(rand.Reader); if err != nil { t.Fatal(err) }
+
+	a, err := StartInGroup(ctx, "agent-group-a", keyA, "watch-group-one"); if err != nil { t.Fatal(err) }; defer a.Close()
+	b, err := StartInGroup(ctx, "agent-group-b", keyB, "watch-group-one"); if err != nil { t.Fatal(err) }; defer b.Close()
+	c, err := StartInGroup(ctx, "agent-group-c", keyC, "watch-group-two"); if err != nil { t.Fatal(err) }; defer c.Close()
+
+	connectCtx, connectCancel := context.WithTimeout(ctx, 10*time.Second); defer connectCancel()
+	for _, target := range []*Network{b, c} {
+		if err := a.host.Connect(connectCtx, peer.AddrInfo{ID: target.host.ID(), Addrs: target.host.Addrs()}); err != nil {
+			t.Fatalf("connect peers: %v", err)
+		}
+	}
+	time.Sleep(3*time.Second)
+	a.publishState("group-one-only")
+
+	deadline := time.Now().Add(12*time.Second)
+	for time.Now().Before(deadline) {
+		received := false
+		for _, s := range b.Snapshot() { if s.AgentID == "agent-group-a" && s.State == "group-one-only" { received = true } }
+		if received { break }
+		time.Sleep(100*time.Millisecond)
+	}
+	found := false
+	for _, s := range b.Snapshot() { if s.AgentID == "agent-group-a" && s.State == "group-one-only" { found = true } }
+	if !found { t.Fatal("same Watch-ID group did not receive live status") }
+
+	for _, s := range c.Snapshot() {
+		if s.AgentID == "agent-group-a" && s.State == "group-one-only" {
+			t.Fatal("status crossed into a different Watch-ID group")
+		}
 	}
 }
