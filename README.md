@@ -60,7 +60,7 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 
 
 ## Agent-WebApp linkage API (first secure implementation)
-- POST /api/v1/pairing/code creates an eight-digit, five-minute one-time pairing code. It is restricted to private/LAN client IPs and rate-limited.
+- Agent creates an eight-digit, five-minute one-time pairing code at startup and prints it once to the local Docker logs for the owner. POST /api/v1/pairing/code can regenerate a code only from loopback/local control, never from another LAN device.
 - POST /api/v1/linkage/pair accepts the code, Watch ID, and FCM token together. It is LAN-only, consumes the code once, and returns a cryptographically random 256-bit bearer credential exactly once.
 - POST /api/v1/linkage/update requires the bearer credential and rotates it after a successful update. The previous credential is immediately invalidated.
 - GET /api/v1/linkage/status requires the bearer credential. Responses expose only the hashed Network ID, version, and timestamp; never the Watch ID or FCM token.
@@ -69,7 +69,8 @@ DMI UUIDs and serials are identifiers, not secrets. This provides repeatable har
 - Set WEBAPP_ALLOWED_ORIGINS to the exact comma-separated HTTPS origins used by the future WebApp. Wildcard origins are ignored.
 - For LAN access, configure API_LISTEN_ADDR=0.0.0.0:8080, AGENT_TLS_CERT_FILE, and AGENT_TLS_KEY_FILE. The certificate must have a SAN matching the hostname/IP used by the phone and must be trusted by that phone's browser. Without TLS files, the API binds to loopback only; it refuses plaintext exposure on LAN/WAN.
 - A self-signed certificate that the phone browser does not trust is not sufficient. Certificate issuance/trust provisioning and the phone browser's Private Network Access behavior still need end-to-end validation before declaring first-time LAN pairing production-ready.
-- The API currently implements pairing, authenticated linkage replacement, and linkage status. P2P activation by Watch-ID group and authenticated WebApp status/agent/network read endpoints are the next integration steps; do not treat the API as the finished WebApp transport yet.
+- Authenticated GET /api/v1/status, GET /api/v1/agents, and GET /api/v1/network provide live status, paginated Agent snapshots (maximum 32 entries/page), and network metadata. Every API response is capped at 16 KiB.
+- P2P does not start before successful Watch-ID pairing. After pairing, DHT rendezvous, mDNS discovery, and GossipSub topic names are derived from a second domain-separated hash of the Watch-ID NetworkID. Different Watch-ID groups therefore do not share status topics or discovery namespaces.
 
 ## NAT traversal and relay fallback
 - libp2p hole punching is enabled for direct NAT-traversed peer connections.
